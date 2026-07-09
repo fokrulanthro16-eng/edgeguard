@@ -1,0 +1,15 @@
+node_modules
+.next
+out
+.env
+.env.local
+.env*.local
+npm-debug.log*
+tests
+*.test.ts
+*.test.tsx
+coverage
+.git
+.gitignore
+README.md
+tsconfig.tsbuildinfo

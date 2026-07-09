@@ -1,0 +1,1 @@
+"""EdgeGuard backend application package."""

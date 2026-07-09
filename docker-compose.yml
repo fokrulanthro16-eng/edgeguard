@@ -1,0 +1,44 @@
+# Run `docker compose exec backend python scripts/download_model.py` once after
+# the first `up` to fetch the GGUF model into the persistent `backend-models`
+# volume (it is not baked into the image so the image stays small and the
+# model persists across rebuilds).
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: edgeguard-backend
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - backend-models:/app/models
+      - backend-data:/app/data
+    environment:
+      EDGEGUARD_ENVIRONMENT: production
+      EDGEGUARD_LOG_JSON: "true"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: edgeguard-frontend
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
+      NEXT_PUBLIC_WS_BASE_URL: ws://127.0.0.1:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  backend-models:
+  backend-data:

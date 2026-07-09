@@ -1,0 +1,33 @@
+# --- Python (backend) ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Node / Next.js (frontend) ---
+node_modules/
+.next/
+out/
+tsconfig.tsbuildinfo
+coverage/
+
+# --- Local model / data / secrets ---
+backend/models/*.gguf
+backend/data/*.sqlite3
+.env
+.env.local
+.env*.local
+!.env.example
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
