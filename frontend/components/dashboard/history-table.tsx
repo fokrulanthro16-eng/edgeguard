@@ -129,7 +129,7 @@ export function HistoryTable() {
                 </div>
                 <span className="text-xs text-muted-foreground">{Math.round(d.confidence * 100)}%</span>
               </div>
-              <p className="truncate text-sm text-muted-foreground">{d.raw_text_excerpt || "(no excerpt)"}</p>
+              <p className="truncate text-sm text-muted-foreground">{d.text_excerpt || "(no excerpt)"}</p>
               <div className="flex flex-wrap gap-1.5">
                 {Array.from(new Set(d.matches.map((m) => m.data_type))).map((type) => (
                   <Badge key={type} variant="outline" className="text-[11px]">

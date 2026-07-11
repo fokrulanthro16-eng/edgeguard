@@ -32,7 +32,7 @@ async def get_history(
     )
 
 
-@router.delete("/history", status_code=204, summary="Clear all detection history")
+@router.delete("/history", status_code=204, response_model=None, summary="Clear all detection history")
 async def delete_history(
     history_service: HistoryService = Depends(get_history_service),
 ) -> None:

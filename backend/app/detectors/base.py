@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from app.domain.entities import Match
+from app.domain.entities import CustomRule, Match
 from app.domain.enums import SensitiveDataType
 
 
@@ -14,8 +14,21 @@ class Detector(ABC):
     name: str = "base"
 
     @abstractmethod
-    def detect(self, text: str) -> list[Match]:
-        """Return every match this detector finds in `text`."""
+    def detect(
+        self,
+        text: str,
+        *,
+        enabled_types: set[SensitiveDataType] | None = None,
+        custom_rules: list[CustomRule] | None = None,
+        allowlist_patterns: list[str] | None = None,
+        confidence_threshold: float = 0.0,
+    ) -> list[Match]:
+        """Return every match this detector finds in `text`.
+
+        `enabled_types`, `custom_rules`, `allowlist_patterns`, and
+        `confidence_threshold` let callers pass live per-call settings
+        overrides rather than baking them into the detector at construction.
+        """
         raise NotImplementedError
 
 
@@ -36,11 +49,16 @@ def data_type_base_confidence(data_type: SensitiveDataType) -> float:
         SensitiveDataType.JWT,
         SensitiveDataType.AWS_KEY,
         SensitiveDataType.AZURE_KEY,
+        SensitiveDataType.GOOGLE_API_KEY,
+        SensitiveDataType.GITHUB_TOKEN,
         SensitiveDataType.PRIVATE_KEY,
         SensitiveDataType.SSH_KEY,
         SensitiveDataType.IBAN,
         SensitiveDataType.CRYPTO_WALLET,
         SensitiveDataType.EMAIL,
+        SensitiveDataType.DB_CONNECTION_STRING,
+        SensitiveDataType.URL_WITH_SECRET,
+        SensitiveDataType.MAC_ADDRESS,
     }
     medium_confidence = {
         SensitiveDataType.CREDIT_CARD,
@@ -50,7 +68,9 @@ def data_type_base_confidence(data_type: SensitiveDataType) -> float:
         SensitiveDataType.NATIONAL_ID,
         SensitiveDataType.DRIVING_LICENSE,
         SensitiveDataType.OAUTH_TOKEN,
+        SensitiveDataType.BEARER_TOKEN,
         SensitiveDataType.SOURCE_CODE_SECRET,
+        SensitiveDataType.ENV_SECRET,
         SensitiveDataType.PASSWORD,
     }
     if data_type in high_confidence:

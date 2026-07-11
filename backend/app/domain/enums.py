@@ -23,11 +23,15 @@ class SensitiveDataType(StrEnum):
     API_KEY = "api_key"
     AWS_KEY = "aws_key"
     AZURE_KEY = "azure_key"
+    GOOGLE_API_KEY = "google_api_key"
+    GITHUB_TOKEN = "github_token"
     JWT = "jwt"
     OAUTH_TOKEN = "oauth_token"
+    BEARER_TOKEN = "bearer_token"
     PRIVATE_KEY = "private_key"
     SSH_KEY = "ssh_key"
     IP_ADDRESS = "ip_address"
+    MAC_ADDRESS = "mac_address"
     PASSPORT_NUMBER = "passport_number"
     NATIONAL_ID = "national_id"
     DRIVING_LICENSE = "driving_license"
@@ -37,6 +41,10 @@ class SensitiveDataType(StrEnum):
     PERSONAL_NAME = "personal_name"
     MEDICAL_INFO = "medical_info"
     SOURCE_CODE_SECRET = "source_code_secret"
+    DB_CONNECTION_STRING = "db_connection_string"
+    ENV_SECRET = "env_secret"
+    URL_WITH_SECRET = "url_with_secret"
+    CUSTOM = "custom"
 
 
 class SuggestedAction(StrEnum):
@@ -67,14 +75,6 @@ class MonitorState(StrEnum):
     ERROR = "error"
 
 
-class InferenceBackend(StrEnum):
-    """Supported local LLM inference backends."""
-
-    LLAMA_CPP = "llama_cpp"
-    EXECUTORCH = "executorch"
-    NONE = "none"
-
-
 class EventType(StrEnum):
     """Event bus topic identifiers."""
 
@@ -84,5 +84,3 @@ class EventType(StrEnum):
     MONITOR_ERROR = "monitor.error"
     SETTINGS_UPDATED = "settings.updated"
     SYSTEM_STATS_UPDATED = "system.stats_updated"
-    MODEL_LOADED = "model.loaded"
-    MODEL_LOAD_FAILED = "model.load_failed"

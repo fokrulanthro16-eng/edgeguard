@@ -1,8 +1,8 @@
 """Shared pytest fixtures for EdgeGuard backend tests.
 
-Tests never touch a real screen, camera, or GGUF model -- everything that
-would require hardware or a multi-GB model file is faked, so the suite runs
-in well under a second in CI on any machine (including ARM runners).
+Tests never touch a real screen or camera, and there is no model file to fake
+-- the whole detection engine is deterministic regex + heuristics, so the
+suite runs in well under a second in CI on any machine (including ARM runners).
 """
 
 from __future__ import annotations
@@ -11,13 +11,12 @@ import os
 import tempfile
 from pathlib import Path
 
-# Redirect all persistence + model paths into an ephemeral temp directory
-# *before* `app.core.config` is ever imported, so importing `app.main` in the
-# integration tests never reads or writes the real backend/data or
-# backend/models directories on the developer's machine.
+# Redirect all persistence paths into an ephemeral temp directory *before*
+# `app.core.config` is ever imported, so importing `app.main` in the
+# integration tests never reads or writes the real backend/data directory on
+# the developer's machine.
 _TEST_DATA_DIR = Path(tempfile.mkdtemp(prefix="edgeguard-test-"))
 os.environ.setdefault("EDGEGUARD_DATA_DIR", str(_TEST_DATA_DIR / "data"))
-os.environ.setdefault("EDGEGUARD_MODELS_DIR", str(_TEST_DATA_DIR / "models"))
 os.environ.setdefault("EDGEGUARD_SETTINGS_PATH", str(_TEST_DATA_DIR / "data" / "settings.json"))
 os.environ.setdefault("EDGEGUARD_HISTORY_DB_PATH", str(_TEST_DATA_DIR / "data" / "history.sqlite3"))
 os.environ.setdefault("EDGEGUARD_ENVIRONMENT", "test")
@@ -26,38 +25,6 @@ import pytest
 from app.core.event_bus import EventBus
 from app.detectors.pii_detector import PiiDetector
 from app.domain.entities import AppSettings
-from app.domain.enums import RiskLevel, SuggestedAction
-from app.infra.llama_engine import InferenceResult
-
-
-class FakeLlmService:
-    """A stand-in for `LlmService` that never loads a real model."""
-
-    def __init__(self, verified_risk: RiskLevel = RiskLevel.HIGH, confidence: float = 0.9) -> None:
-        self.is_ready = True
-        self._verified_risk = verified_risk
-        self._confidence = confidence
-        self.calls: list[str] = []
-
-    async def verify_text(self, text: str, use_cache: bool = True) -> InferenceResult:
-        self.calls.append(text)
-        return InferenceResult(
-            is_sensitive=True,
-            risk_level=self._verified_risk.value,
-            confidence=self._confidence,
-            reasoning="Fake verification for testing.",
-            suggested_action=SuggestedAction.NOTIFY_USER.value,
-            tokens_generated=8,
-            latency_ms=1.0,
-        )
-
-    def engine_status(self):
-        from app.domain.enums import InferenceBackend
-        from app.infra.llama_engine import EngineStatus
-
-        return EngineStatus(
-            loaded=True, backend=InferenceBackend.LLAMA_CPP, model_path="fake.gguf", n_ctx=2048, n_threads=4
-        )
 
 
 class FakeHistoryRepository:
@@ -118,11 +85,6 @@ def fake_history_repository() -> FakeHistoryRepository:
 
 
 @pytest.fixture
-def fake_llm_service() -> FakeLlmService:
-    return FakeLlmService()
-
-
-@pytest.fixture
 def fake_settings_service() -> FakeSettingsService:
     return FakeSettingsService()
 
@@ -131,11 +93,20 @@ SAMPLE_TEXTS = {
     "email": "Please contact me at jane.doe@example.com for details.",
     "aws_key": "AWS credentials: AKIAIOSFODNN7EXAMPLE",
     "jwt": (
-        "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
+        "Session token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
         "eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIn0."
         "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
     ),
     "credit_card": "Card number: 4532015112830366",
     "private_key": "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA\n-----END RSA PRIVATE KEY-----",
+    "google_api_key": "GOOGLE_API_KEY=AIzaSyD-9tSrke72PouQMnMX-a7eZSW0jkFMBWY",
+    "github_token": "GITHUB_TOKEN=ghp_1234567890abcdefghij1234567890ABCDEF",
+    "mac_address": "Device MAC address: 00:1A:2B:3C:4D:5E",
+    "db_connection_string": "DATABASE_URL=postgres://admin:s3cr3tpass@db.internal:5432/prod",
+    "env_secret": "STRIPE_API_KEY=zK9dQ2xM7pL4vC8wR3tY6nF1sB5jH0e",
+    "url_with_secret": "See https://admin:hunter2@internal.example.com/dashboard for details.",
+    "iban": "IBAN: DE89 3704 0044 0532 0130 00",
     "clean": "The weather today is sunny with a light breeze from the north.",
+    "dummy_card": "Test card for the sandbox: 4111 1111 1111 1111",
+    "placeholder_api_key": 'api_key = "your_api_key_here"',
 }

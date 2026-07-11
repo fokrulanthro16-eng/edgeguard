@@ -47,3 +47,17 @@ class ScreenCaptureService:
                 {"index": i, "width": m["width"], "height": m["height"], "left": m["left"], "top": m["top"]}
                 for i, m in enumerate(sct.monitors)
             ]
+
+    async def is_available(self) -> bool:
+        """Check whether screen capture is possible on this host (off the event loop)."""
+        try:
+            return await asyncio.to_thread(self._is_available_sync)
+        except Exception:  # noqa: BLE001
+            logger.warning("Screen capture is not available on this host.")
+            return False
+
+    def _is_available_sync(self) -> bool:
+        import mss
+
+        with mss.mss() as sct:
+            return len(sct.monitors) > 0

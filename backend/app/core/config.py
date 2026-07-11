@@ -46,17 +46,6 @@ class Settings(BaseSettings):
     history_db_path: Path = Field(default=BACKEND_ROOT / "data" / "history.sqlite3")
     settings_path: Path = Field(default=BACKEND_ROOT / "data" / "settings.json")
 
-    # --- Model / Inference ---
-    models_dir: Path = Field(default=BACKEND_ROOT / "models")
-    default_model_filename: str = Field(default="gemma-2b-it-q4_k_m.gguf")
-    n_gpu_layers: int = Field(default=0, description="0 forces pure-CPU inference (ARM-safe default).")
-    n_ctx: int = Field(default=2048)
-    n_threads: int = Field(default=4)
-    n_batch: int = Field(default=256)
-    use_mmap: bool = Field(default=True)
-    use_mlock: bool = Field(default=False)
-    flash_attention: bool = Field(default=True)
-
     # --- Monitoring ---
     default_monitor_interval_ms: int = Field(default=500)
     ocr_language: str = Field(default="eng")
@@ -76,5 +65,4 @@ def get_settings() -> Settings:
     """Return the process-wide `Settings` singleton (cached for process lifetime)."""
     settings = Settings()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
-    settings.models_dir.mkdir(parents=True, exist_ok=True)
     return settings

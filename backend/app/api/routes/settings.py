@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.deps import get_settings_service
 from app.api.schemas import SettingsResponse, SettingsUpdateRequest
+from app.domain.entities import CustomRule
 from app.services.settings_service import SettingsService
 
 router = APIRouter(tags=["settings"])
@@ -25,5 +26,7 @@ async def update_settings_route(
     settings_service: SettingsService = Depends(get_settings_service),
 ) -> SettingsResponse:
     changes = request.model_dump(exclude_none=True)
+    if "custom_rules" in changes:
+        changes["custom_rules"] = [CustomRule(**rule) for rule in changes["custom_rules"]]
     updated = await settings_service.update(**changes)
     return SettingsResponse.model_validate(updated)

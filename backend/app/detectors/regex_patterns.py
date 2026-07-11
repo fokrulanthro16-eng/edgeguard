@@ -3,13 +3,16 @@ sensitive data category.
 
 Patterns are intentionally conservative (favor precision) since EdgeGuard
 runs continuously in the background -- a noisy false-positive-prone detector
-would train the user to ignore alerts. Where a checksum algorithm exists
-(Luhn for cards, mod-97 for IBAN) it is applied as a secondary filter after
+would train the user to ignore alerts. Where a checksum or structural
+algorithm exists (Luhn for cards, mod-97 for IBAN, base64url decoding for
+JWTs, octet-range checks for IPv4) it is applied as a secondary filter after
 the regex matches.
 """
 
 from __future__ import annotations
 
+import base64
+import json
 import re
 
 from app.domain.enums import SensitiveDataType
@@ -39,10 +42,16 @@ PATTERNS: dict[SensitiveDataType, re.Pattern[str]] = {
         r"(?i)(?:\b(?:AccountKey|SharedAccessKey|client_secret)\s*=\s*(?P<value>[A-Za-z0-9+/]{40,88}={0,2})"
         r"|\bDefaultEndpointsProtocol=https;AccountName=[A-Za-z0-9]+;AccountKey=[A-Za-z0-9+/=]{20,})"
     ),
+    SensitiveDataType.GOOGLE_API_KEY: re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b"),
+    SensitiveDataType.GITHUB_TOKEN: re.compile(
+        r"\b(?:ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]{20,255}\b"
+    ),
     SensitiveDataType.JWT: re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{10,}\b"),
     SensitiveDataType.OAUTH_TOKEN: re.compile(
-        r"\b(?:ghp|gho|ghu|ghs|ghr|github_pat|xox[baprs]|sk-[a-zA-Z0-9]|pk_(?:live|test))"
-        r"[A-Za-z0-9_\-]{10,255}\b"
+        r"\b(?:xox[baprs]|sk-[a-zA-Z0-9]|pk_(?:live|test))[A-Za-z0-9_\-]{10,255}\b"
+    ),
+    SensitiveDataType.BEARER_TOKEN: re.compile(
+        r"(?i)\bbearer\s+(?P<value>[A-Za-z0-9\-_\.=]{16,512})(?=\s|$)"
     ),
     SensitiveDataType.PRIVATE_KEY: re.compile(
         r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----"
@@ -54,6 +63,7 @@ PATTERNS: dict[SensitiveDataType, re.Pattern[str]] = {
         r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b"
         r"|\b(?:[A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}\b"
     ),
+    SensitiveDataType.MAC_ADDRESS: re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b"),
     SensitiveDataType.PASSPORT_NUMBER: re.compile(
         r"(?i)\bpassport\s*(?:no\.?|number|#)?\s*[:=]?\s*(?P<value>[A-Z][0-9]{7,8}|[A-Z0-9]{6,9})\b"
     ),
@@ -81,9 +91,17 @@ PATTERNS: dict[SensitiveDataType, re.Pattern[str]] = {
         r"|blood\s+type|hiv|diabetes|icd-10)\b[^\n]{0,80}"
     ),
     SensitiveDataType.SOURCE_CODE_SECRET: re.compile(
-        r"(?i)\b(?:secret[_-]?key|access[_-]?token|auth[_-]?token|bearer)\s*[:=]\s*['\"]?"
+        r"(?i)\b(?:secret[_-]?key|access[_-]?token|auth[_-]?token)\s*[:=]\s*['\"]?"
         r"(?P<value>[A-Za-z0-9_\-\.\/+]{12,128})['\"]?"
     ),
+    SensitiveDataType.DB_CONNECTION_STRING: re.compile(
+        r"(?i)\b(?P<value>(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|mssql|amqp)://"
+        r"[A-Za-z0-9_.\-]+(?::[^\s@/]+)?@[A-Za-z0-9_.\-]+(?::\d+)?(?:/[A-Za-z0-9_.\-]*)?)"
+    ),
+    SensitiveDataType.ENV_SECRET: re.compile(
+        r"(?m)^[A-Z_][A-Z0-9_]*(?:SECRET|TOKEN|API_KEY|PASSWORD|PRIVATE_KEY)\s*=\s*(?P<value>\S+)$"
+    ),
+    SensitiveDataType.URL_WITH_SECRET: re.compile(r"\bhttps?://(?P<value>[^\s:@/]+:[^\s:@/]+)@[^\s'\"]+"),
 }
 
 
@@ -106,6 +124,26 @@ def luhn_check(number: str) -> bool:
                 digit -= 9
         checksum += digit
     return checksum % 10 == 0
+
+
+_DUMMY_CARD_NUMBERS = {
+    "4111111111111111",
+    "4242424242424242",
+    "4012888888881881",
+    "5555555555554444",
+    "5105105105105100",
+    "378282246310005",
+    "371449635398431",
+    "6011111111111117",
+    "3530111333300000",
+    "30569309025904",
+}
+
+
+def is_dummy_card_number(number: str) -> bool:
+    """Return True for well-known test/sample card numbers used in documentation."""
+    digits_only = re.sub(r"\D", "", number)
+    return digits_only in _DUMMY_CARD_NUMBERS
 
 
 _IBAN_COUNTRY_LENGTHS = {
@@ -215,3 +253,34 @@ def is_routable_ip(ip: str) -> bool:
     lower confidence since they are far less likely to constitute a leak.
     """
     return not ip.startswith(_PRIVATE_IP_PREFIXES)
+
+
+def is_valid_ipv4(ip: str) -> bool:
+    """Return True if every dotted-decimal octet of `ip` is in the valid 0-255 range."""
+    parts = ip.split(".")
+    if len(parts) != 4:
+        return False
+    for part in parts:
+        if not part.isdigit() or not 0 <= int(part) <= 255:
+            return False
+        if len(part) > 1 and part[0] == "0":
+            return False
+    return True
+
+
+def jwt_structure_valid(token: str) -> bool:
+    """Return True if `token` has a structurally valid JWT header/payload (base64url JSON)."""
+    parts = token.split(".")
+    if len(parts) != 3:
+        return False
+    header, payload, signature = parts
+    if not signature:
+        return False
+    for segment in (header, payload):
+        padded = segment + "=" * (-len(segment) % 4)
+        try:
+            decoded = base64.urlsafe_b64decode(padded)
+            json.loads(decoded)
+        except (ValueError, UnicodeDecodeError):
+            return False
+    return True

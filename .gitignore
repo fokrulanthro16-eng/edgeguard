@@ -17,9 +17,8 @@ out/
 tsconfig.tsbuildinfo
 coverage/
 
-# --- Local model / data / secrets ---
-backend/models/*.gguf
-backend/data/*.sqlite3
+# --- Local data / secrets ---
+backend/data/
 .env
 .env.local
 .env*.local

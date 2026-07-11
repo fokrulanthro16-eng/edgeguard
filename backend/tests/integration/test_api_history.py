@@ -14,7 +14,7 @@ def test_history_starts_empty(client):
 
 
 def test_history_lists_prior_detections(client):
-    client.post("/detect/text", json={"text": SAMPLE_TEXTS["aws_key"], "use_llm_verification": False})
+    client.post("/detect/text", json={"text": SAMPLE_TEXTS["aws_key"]})
     response = client.get("/history")
     body = response.json()
     assert body["total"] == 1
@@ -22,15 +22,28 @@ def test_history_lists_prior_detections(client):
 
 
 def test_history_respects_limit(client):
-    for _ in range(3):
-        client.post("/detect/text", json={"text": SAMPLE_TEXTS["aws_key"], "use_llm_verification": False})
+    # Use distinct sensitive values so the cooldown/repeated-alert suppression
+    # (which intentionally collapses repeats of the *same* detection) doesn't
+    # collapse these three posts down to one history entry.
+    for key in ("aws_key", "google_api_key", "github_token"):
+        client.post("/detect/text", json={"text": SAMPLE_TEXTS[key]})
     response = client.get("/history", params={"limit": 2})
     assert len(response.json()["items"]) == 2
     assert response.json()["total"] == 3
 
 
+def test_history_never_contains_raw_sensitive_value(client):
+    client.post("/detect/text", json={"text": SAMPLE_TEXTS["email"]})
+    response = client.get("/history")
+    body = response.json()
+    for item in body["items"]:
+        assert "jane.doe@example.com" not in item["text_excerpt"]
+        for match in item["matches"]:
+            assert "jane.doe@example.com" not in match["value_redacted"]
+
+
 def test_delete_history_clears_all_records(client):
-    client.post("/detect/text", json={"text": SAMPLE_TEXTS["aws_key"], "use_llm_verification": False})
+    client.post("/detect/text", json={"text": SAMPLE_TEXTS["aws_key"]})
     delete_response = client.delete("/history")
     assert delete_response.status_code == 204
 

@@ -4,10 +4,9 @@
 
 - Python 3.12+
 - Node.js 20+
-- A C/C++ toolchain capable of building `llama-cpp-python` from source (CMake, a C compiler)
-- ~2GB free disk space for the quantized Gemma 2B GGUF model
+- Tesseract OCR binary (see step 2) -- no GPU, no C/C++ build toolchain, and no model download of any kind are required. EdgeGuard's detection engine is pure Python (regex + checksum/structural validation + entropy/context scoring).
 
-Platform-specific `llama.cpp` acceleration flags are covered in [ARM_OPTIMIZATION.md](ARM_OPTIMIZATION.md); this page covers the common path.
+x86_64 and ARM64 are both fully supported with the same install steps -- see [ARM_OPTIMIZATION.md](ARM_OPTIMIZATION.md) for a short note on why there's nothing architecture-specific left to tune.
 
 ## 1. Clone and enter the repo
 
@@ -26,15 +25,7 @@ pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-`requirements.txt` installs `llama-cpp-python` from PyPI's prebuilt wheels by default. If you want an ARM64-tuned build (Metal / Accelerate / NEON+OpenBLAS), see [ARM_OPTIMIZATION.md](ARM_OPTIMIZATION.md) before this step -- it replaces this install with a `CMAKE_ARGS`-flagged rebuild.
-
-### Download the model
-
-```bash
-python scripts/download_model.py
-```
-
-This fetches `gemma-2b-it-q4_k_m.gguf` into `backend/models/`. The script verifies the download checksum and will not overwrite an existing valid model file. If you'd rather supply your own GGUF (a different quantization level, or a different instruction-tuned model entirely), place it in `backend/models/` and point `EDGEGUARD_MODEL_PATH` at it in `backend/.env`.
+`requirements.txt` installs FastAPI/Pydantic, the OCR/capture stack (`opencv-python-headless`, `mss`, `pytesseract`, `numpy`, `Pillow`), and `psutil`. Every package has prebuilt wheels for both x86_64 and ARM64 -- no compilation, no C/C++ toolchain needed.
 
 ### Configure
 
@@ -42,7 +33,7 @@ This fetches `gemma-2b-it-q4_k_m.gguf` into `backend/models/`. The script verifi
 cp .env.example .env
 ```
 
-Review `.env` -- in particular `EDGEGUARD_MODEL_PATH`, `EDGEGUARD_LLM_THREADS` (defaults to CPU core count), and `EDGEGUARD_DB_PATH`.
+Review `.env` -- in particular `EDGEGUARD_OCR_LANGUAGE`, `EDGEGUARD_DEFAULT_MONITOR_INTERVAL_MS`, and the data/log paths.
 
 ### Run
 
@@ -62,7 +53,7 @@ curl http://127.0.0.1:8000/health
 python -m pytest -q
 ```
 
-The suite runs without `llama-cpp-python`, OpenCV, or Tesseract installed (heavy dependencies are lazily imported and mocked in tests), but installing them lets you exercise the real pipeline manually.
+The suite runs without OpenCV, `mss`, or Tesseract installed (these are lazily imported and mocked in tests), but installing them lets you exercise the real capture/OCR pipeline manually. The detection engine itself (`app/detectors`) has no optional dependencies at all.
 
 For OCR you'll also need the Tesseract binary itself (not just the `pytesseract` Python wrapper):
 
@@ -100,14 +91,12 @@ npm run test
 
 ```bash
 docker compose up --build -d
-docker compose exec backend python scripts/download_model.py
 ```
 
-This builds both images and starts backend on `:8000` and frontend on `:3000`, both published only to `127.0.0.1` on the host -- not reachable from the network. The model and SQLite history live in named volumes (`backend-models`, `backend-data`) so they persist across `docker compose down`/`up` cycles; only `docker compose down -v` removes them. See `docker-compose.yml` at the repo root.
+This builds both images and starts backend on `:8000` and frontend on `:3000`, both published only to `127.0.0.1` on the host -- not reachable from the network. The backend image installs `tesseract-ocr` via `apt` (see `backend/Dockerfile`), so OCR works out of the box in the container. SQLite history lives in a named volume (`backend-data`) so it persists across `docker compose down`/`up` cycles; only `docker compose down -v` removes it. See `docker-compose.yml` at the repo root.
 
 ## Troubleshooting
 
-- **`ImportError: llama_cpp` on startup** -- expected if you haven't installed it; the API still starts, but `/detect/*` LLM verification and continuous monitoring will fall back to heuristic-only mode. Install `llama-cpp-python` to enable it.
-- **OCR returns empty text** -- confirm the Tesseract binary is installed and on `PATH` (`tesseract --version`), not just the `pytesseract` pip package.
-- **Slow first response** -- the first LLM call after startup pays a model-warmup cost (see `EDGEGUARD_WARMUP_ON_START` in `.env`); subsequent calls are much faster.
+- **OCR returns empty text** -- confirm the Tesseract binary is installed and on `PATH` (`tesseract --version`), not just the `pytesseract` pip package. `GET /system` reports `ocr_available: false` if Tesseract isn't reachable.
+- **`screen_capture_available` / `camera_available` are `false`** -- these reflect whether `mss` can enumerate a display and whether the webcam is reachable via OpenCV, respectively; headless/CI environments will legitimately report `false` for screen capture.
 - **WebSocket shows "disconnected" in the UI** -- check `NEXT_PUBLIC_WS_URL` in `frontend/.env.local` matches the backend's actual host/port, and that no browser extension is blocking `ws://127.0.0.1`.

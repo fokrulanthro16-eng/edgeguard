@@ -28,9 +28,7 @@ async def detect_text(
     detection_service: DetectionService = Depends(get_detection_service),
 ) -> DetectionResponse:
     text = validate_text_input(request.text)
-    detection = await detection_service.scan(
-        ScanRequest(text=text, source=MonitorSource.MANUAL, use_llm_verification=request.use_llm_verification)
-    )
+    detection = await detection_service.scan(ScanRequest(text=text, source=MonitorSource.MANUAL))
     return detection_to_response(detection)
 
 
@@ -51,15 +49,16 @@ async def detect_image(
         )
 
     ocr_service = get_container().ocr_service
+    if not await ocr_service.is_available():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="OCR engine is not available on this device. Install Tesseract to enable image scanning.",
+        )
     text = await ocr_service.extract_text(frame)
 
     if not has_meaningful_content(text):
-        detection = await detection_service.scan(
-            ScanRequest(text="", source=MonitorSource.MANUAL, use_llm_verification=False)
-        )
+        detection = await detection_service.scan(ScanRequest(text="", source=MonitorSource.MANUAL))
         return detection_to_response(detection)
 
-    detection = await detection_service.scan(
-        ScanRequest(text=text, source=MonitorSource.MANUAL, use_llm_verification=True)
-    )
+    detection = await detection_service.scan(ScanRequest(text=text, source=MonitorSource.MANUAL))
     return detection_to_response(detection)

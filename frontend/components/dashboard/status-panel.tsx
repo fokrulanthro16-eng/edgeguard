@@ -40,12 +40,26 @@ export function StatusPanel() {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle>System</CardTitle>
+      <CardHeader className="flex flex-col gap-2 space-y-0 pb-2">
+        <div className="flex flex-row items-center justify-between">
+          <CardTitle>System</CardTitle>
+          {stats && (
+            <Badge variant={stats.detection_engine_ready ? "safe" : "outline"}>
+              {stats.detection_engine_ready ? "Privacy Engine Ready" : "Engine Unavailable"}
+            </Badge>
+          )}
+        </div>
         {stats && (
-          <Badge variant={stats.model_loaded ? "safe" : "outline"}>
-            {stats.model_loaded ? `Model ready${stats.model_name ? `: ${stats.model_name}` : ""}` : "No model loaded"}
-          </Badge>
+          <div className="flex flex-wrap gap-1.5">
+            {stats.monitor_state === "running" && (
+              <Badge variant="safe">Screen Protection Active</Badge>
+            )}
+            {stats.active_rules_count > 0 && (
+              <Badge variant="outline">Sensitive Data Rules Active ({stats.active_rules_count})</Badge>
+            )}
+            <Badge variant="outline">Processing Fully On Device</Badge>
+            <Badge variant="outline">No Data Leaves This Computer</Badge>
+          </div>
         )}
       </CardHeader>
       <CardContent className="grid grid-cols-2 gap-3 pt-0 sm:grid-cols-4">

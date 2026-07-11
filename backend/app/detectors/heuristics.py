@@ -2,7 +2,8 @@
 
 These functions add signal beyond "did the pattern match": Shannon entropy
 for distinguishing real secrets from placeholder-like strings (`your_api_key_here`),
-keyword proximity boosting, and simple denylists for common false positives.
+keyword-proximity context scoring (boost near "password:", demote near "example"),
+and simple denylists for common false positives.
 """
 
 from __future__ import annotations
@@ -30,6 +31,10 @@ _PLACEHOLDER_TOKENS = {
     "fixme",
     "foobar",
     "lorem",
+    "localhost",
+    "masked",
+    "***",
+    "REPLACE_ME",
 }
 
 
@@ -53,7 +58,21 @@ def looks_like_placeholder(value: str) -> bool:
     lowered = value.lower().strip("'\" ")
     if lowered in _PLACEHOLDER_TOKENS:
         return True
-    return bool(re.fullmatch(r"[x]{6,}", lowered) or re.fullmatch(r"0{6,}", lowered))
+    if re.fullmatch(r"[x*]{6,}", lowered) or re.fullmatch(r"0{6,}", lowered):
+        return True
+    return has_repeated_or_sequential_digits(value)
+
+
+def has_repeated_or_sequential_digits(value: str) -> bool:
+    """Return True for digit strings that are all-repeated (1111...) or sequential (1234...)."""
+    digits = "".join(ch for ch in value if ch.isdigit())
+    if len(digits) < 6:
+        return False
+    if len(set(digits)) == 1:
+        return True
+    ascending = "0123456789" * 2
+    descending = "9876543210" * 2
+    return bool(digits in ascending or digits in descending)
 
 
 def keyword_proximity_boost(
@@ -68,6 +87,62 @@ def keyword_proximity_boost(
     return 0.0
 
 
+_BOOST_KEYWORDS = (
+    "password",
+    "secret",
+    "token",
+    "api key",
+    "api_key",
+    "private key",
+    "authorization",
+    "bearer",
+    "account",
+    "passport",
+    "national id",
+    "card number",
+    "cvv",
+    "expiry",
+    "database url",
+    "connection string",
+)
+
+_DEMOTE_KEYWORDS = (
+    "example",
+    "sample",
+    "documentation",
+    "placeholder",
+    "localhost",
+    "127.0.0.1",
+    "test fixture",
+    "fixture",
+    "dummy",
+    "masked",
+    "xxxx",
+    "****",
+)
+
+
+def context_score_adjustment(text: str, start: int, end: int, window: int = 50) -> float:
+    """Return a confidence adjustment in [-0.3, 0.2] based on nearby keywords.
+
+    Looks at a window of text surrounding the match on both sides: boosts
+    confidence when a sensitivity-signaling keyword (password, secret, bearer,
+    ...) appears nearby, and demotes it when a documentation/placeholder
+    signal (example, localhost, fixture, ...) appears nearby.
+    """
+    left = max(0, start - window)
+    right = min(len(text), end + window)
+    context = text[left:right].lower()
+
+    for kw in _DEMOTE_KEYWORDS:
+        if kw in context:
+            return -0.3
+    for kw in _BOOST_KEYWORDS:
+        if kw in context:
+            return 0.2
+    return 0.0
+
+
 def risk_level_for(data_type: SensitiveDataType, confidence: float) -> RiskLevel:
     """Map a (data type, confidence) pair to a coarse risk level for UI display."""
     critical_types = {
@@ -75,6 +150,8 @@ def risk_level_for(data_type: SensitiveDataType, confidence: float) -> RiskLevel
         SensitiveDataType.SSH_KEY,
         SensitiveDataType.AWS_KEY,
         SensitiveDataType.AZURE_KEY,
+        SensitiveDataType.GOOGLE_API_KEY,
+        SensitiveDataType.GITHUB_TOKEN,
         SensitiveDataType.PASSWORD,
         SensitiveDataType.CRYPTO_WALLET,
         SensitiveDataType.BANK_ACCOUNT,
@@ -82,10 +159,14 @@ def risk_level_for(data_type: SensitiveDataType, confidence: float) -> RiskLevel
         SensitiveDataType.CREDIT_CARD,
         SensitiveDataType.NATIONAL_ID,
         SensitiveDataType.PASSPORT_NUMBER,
+        SensitiveDataType.DB_CONNECTION_STRING,
+        SensitiveDataType.ENV_SECRET,
+        SensitiveDataType.URL_WITH_SECRET,
     }
     high_types = {
         SensitiveDataType.API_KEY,
         SensitiveDataType.OAUTH_TOKEN,
+        SensitiveDataType.BEARER_TOKEN,
         SensitiveDataType.JWT,
         SensitiveDataType.SOURCE_CODE_SECRET,
         SensitiveDataType.DRIVING_LICENSE,

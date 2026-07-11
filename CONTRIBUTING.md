@@ -23,7 +23,7 @@ cd frontend && npm install
 - Python 3.12, type-hinted throughout. `mypy` runs in CI.
 - Formatting via `black`, import ordering via `ruff` (both run through `pre-commit`).
 - Follow the existing hexagonal layering (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)): domain code (`app/domain`) must not import from `app/api`, `app/infra`, or any third-party infra library. Services depend on abstract repository/detector interfaces, never on concrete infra classes directly -- wire concrete implementations through `app/core/di.py`.
-- Heavy optional dependencies (`llama_cpp`, `cv2`, `mss`, `pytesseract`) must be imported lazily, inside the function that uses them, so the app and test suite keep working without them installed.
+- Heavy optional dependencies (`cv2`, `mss`, `pytesseract`) must be imported lazily, inside the function that uses them, so the app and test suite keep working without them installed. The detection engine (`app/detectors`) has no optional dependencies at all.
 - Never persist, log, or broadcast `Match.value` (the raw matched string) -- only `Match.redacted()`. This is a hard rule, not a style preference; see [docs/SECURITY.md](docs/SECURITY.md).
 - New API routes: define a Pydantic v2 schema in `app/api/schemas.py`, keep the route handler thin (resolve services via `Depends`, translate DTOs), put actual logic in a service.
 

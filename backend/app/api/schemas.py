@@ -12,7 +12,6 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.enums import (
-    InferenceBackend,
     MonitorSource,
     MonitorState,
     RiskLevel,
@@ -33,14 +32,24 @@ class SystemStatsResponse(BaseModel):
     ram_percent: float
     ram_used_mb: float
     ram_total_mb: float
-    model_loaded: bool
-    model_name: str | None
-    backend: InferenceBackend
+    detection_engine_ready: bool
+    ocr_available: bool
+    screen_capture_available: bool
+    camera_available: bool
+    active_rules_count: int
     monitor_state: str
     uptime_seconds: float
     architecture: str
-    tokens_per_second: float | None = None
     timestamp: datetime
+
+
+class CustomRuleSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str = Field(min_length=1, max_length=64)
+    pattern: str = Field(min_length=1, max_length=500)
+    enabled: bool = True
+    confidence: float = Field(default=0.75, ge=0.0, le=1.0)
 
 
 class SettingsResponse(BaseModel):
@@ -48,37 +57,33 @@ class SettingsResponse(BaseModel):
 
     monitor_interval_ms: int
     webcam_enabled: bool
-    llm_verification_enabled: bool
-    inference_backend: InferenceBackend
-    model_path: str
-    context_window: int
-    max_tokens: int
-    temperature: float
-    threads: int
     enabled_data_types: list[SensitiveDataType]
+    custom_rules: list[CustomRuleSchema]
+    allowlist_patterns: list[str]
+    confidence_threshold: float
+    history_enabled: bool
     risk_threshold: RiskLevel
     theme: str
     notifications_enabled: bool
     auto_blur_on_critical: bool
     history_retention_days: int
+    detection_cooldown_seconds: float
 
 
 class SettingsUpdateRequest(BaseModel):
     monitor_interval_ms: int | None = Field(default=None, ge=100, le=5000)
     webcam_enabled: bool | None = None
-    llm_verification_enabled: bool | None = None
-    inference_backend: InferenceBackend | None = None
-    model_path: str | None = None
-    context_window: int | None = Field(default=None, ge=512, le=8192)
-    max_tokens: int | None = Field(default=None, ge=16, le=2048)
-    temperature: float | None = Field(default=None, ge=0.0, le=1.5)
-    threads: int | None = Field(default=None, ge=1, le=64)
     enabled_data_types: list[SensitiveDataType] | None = None
+    custom_rules: list[CustomRuleSchema] | None = None
+    allowlist_patterns: list[str] | None = None
+    confidence_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
+    history_enabled: bool | None = None
     risk_threshold: RiskLevel | None = None
     theme: str | None = None
     notifications_enabled: bool | None = None
     auto_blur_on_critical: bool | None = None
     history_retention_days: int | None = Field(default=None, ge=1, le=365)
+    detection_cooldown_seconds: float | None = Field(default=None, ge=0.0, le=300.0)
 
 
 class MonitorActionResponse(BaseModel):
@@ -87,7 +92,6 @@ class MonitorActionResponse(BaseModel):
 
 class DetectTextRequest(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
-    use_llm_verification: bool = True
 
 
 class MatchResponse(BaseModel):
@@ -97,6 +101,7 @@ class MatchResponse(BaseModel):
     end: int
     confidence: float
     detector_name: str
+    reason: str
 
 
 class DetectionResponse(BaseModel):
@@ -104,12 +109,11 @@ class DetectionResponse(BaseModel):
     created_at: datetime
     source: MonitorSource
     matches: list[MatchResponse]
-    raw_text_excerpt: str
+    text_excerpt: str
     risk_level: RiskLevel
     confidence: float
     suggested_action: SuggestedAction
-    llm_verified: bool
-    llm_reasoning: str | None
+    reason: str
     monitor_ref: str | None
 
 
@@ -138,14 +142,14 @@ def detection_to_response(detection) -> DetectionResponse:
                 end=m.end,
                 confidence=m.confidence,
                 detector_name=m.detector_name,
+                reason=m.reason,
             )
             for m in detection.matches
         ],
-        raw_text_excerpt=detection.raw_text_excerpt,
+        text_excerpt=detection.text_excerpt,
         risk_level=detection.risk_level,
         confidence=detection.confidence,
         suggested_action=detection.suggested_action,
-        llm_verified=detection.llm_verified,
-        llm_reasoning=detection.llm_reasoning,
+        reason=detection.reason,
         monitor_ref=detection.monitor_ref,
     )

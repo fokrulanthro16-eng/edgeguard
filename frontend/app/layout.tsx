@@ -8,7 +8,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "EdgeGuard -- Local Privacy Monitor",
   description:
-    "Privacy-first, fully offline AI assistant that watches your screen locally and warns you before sensitive information leaks.",
+    "Privacy-first, fully offline screen-monitoring assistant that watches your screen locally and warns you before sensitive information leaks. Processing happens entirely on this device -- no data ever leaves your computer.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

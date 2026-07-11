@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from app.detectors.heuristics import (
+    context_score_adjustment,
+    has_repeated_or_sequential_digits,
     looks_like_placeholder,
     max_risk,
     risk_level_for,
@@ -31,6 +33,43 @@ def test_looks_like_placeholder_detects_common_dummy_values():
 
 def test_looks_like_placeholder_allows_real_looking_values():
     assert not looks_like_placeholder("sk-proj-aK9mQ2zP7vN4xJ8wL3")
+
+
+def test_has_repeated_or_sequential_digits_flags_all_same_digit():
+    assert has_repeated_or_sequential_digits("1111111111111111")
+
+
+def test_has_repeated_or_sequential_digits_flags_ascending_run():
+    assert has_repeated_or_sequential_digits("0123456789")
+
+
+def test_has_repeated_or_sequential_digits_allows_realistic_number():
+    assert not has_repeated_or_sequential_digits("4532015112830366")
+
+
+def test_has_repeated_or_sequential_digits_ignores_short_values():
+    assert not has_repeated_or_sequential_digits("1111")
+
+
+def test_context_score_adjustment_boosts_near_sensitive_keyword():
+    text = "Here is the password: aK9mQ2zP7vN4xJ8wL3 for the admin account."
+    start = text.index("aK9mQ2zP7vN4xJ8wL3")
+    end = start + len("aK9mQ2zP7vN4xJ8wL3")
+    assert context_score_adjustment(text, start, end) > 0
+
+
+def test_context_score_adjustment_demotes_near_placeholder_keyword():
+    text = "This is example documentation: aK9mQ2zP7vN4xJ8wL3 is a sample value."
+    start = text.index("aK9mQ2zP7vN4xJ8wL3")
+    end = start + len("aK9mQ2zP7vN4xJ8wL3")
+    assert context_score_adjustment(text, start, end) < 0
+
+
+def test_context_score_adjustment_neutral_with_no_nearby_keywords():
+    text = "The quick brown fox aK9mQ2zP7vN4xJ8wL3 jumps over the lazy dog."
+    start = text.index("aK9mQ2zP7vN4xJ8wL3")
+    end = start + len("aK9mQ2zP7vN4xJ8wL3")
+    assert context_score_adjustment(text, start, end) == 0.0
 
 
 def test_risk_level_for_critical_type_high_confidence():

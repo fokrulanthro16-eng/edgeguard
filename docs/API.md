@@ -14,7 +14,7 @@ Liveness check.
 ```
 
 ### `GET /system`
-Live host resource usage, model status, and architecture info. Also broadcast every ~2s over `/ws/events` as a `system.stats_updated` event.
+Live host resource usage, detection engine readiness, and architecture info. Also broadcast every ~2s over `/ws/events` as a `system.stats_updated` event.
 
 ```json
 {
@@ -22,22 +22,43 @@ Live host resource usage, model status, and architecture info. Also broadcast ev
   "ram_percent": 41.2,
   "ram_used_mb": 6423.3,
   "ram_total_mb": 15589.1,
-  "model_loaded": true,
-  "model_name": "gemma-2b-it-q4_k_m.gguf",
-  "backend": "llama_cpp",
+  "detection_engine_ready": true,
+  "ocr_available": true,
+  "screen_capture_available": true,
+  "camera_available": false,
+  "active_rules_count": 24,
   "monitor_state": "running",
   "uptime_seconds": 184.2,
   "architecture": "arm64 (Apple Silicon)",
-  "tokens_per_second": 38.6,
   "timestamp": "2026-01-01T12:00:00Z"
 }
 ```
 
 ### `GET /settings`
-Returns the current `AppSettings`.
+Returns the current `SettingsResponse`:
+
+```json
+{
+  "monitor_interval_ms": 500,
+  "webcam_enabled": false,
+  "enabled_data_types": ["email", "password", "credit_card", "api_key"],
+  "custom_rules": [
+    { "name": "ticket_id", "pattern": "TICKET-\\d{5,}", "enabled": true, "confidence": 0.75 }
+  ],
+  "allowlist_patterns": ["test@example.com"],
+  "confidence_threshold": 0.5,
+  "history_enabled": true,
+  "risk_threshold": "medium",
+  "theme": "system",
+  "notifications_enabled": true,
+  "auto_blur_on_critical": true,
+  "history_retention_days": 30,
+  "detection_cooldown_seconds": 30.0
+}
+```
 
 ### `POST /settings`
-Partial update -- send only the fields you want to change. All fields are validated (e.g. `monitor_interval_ms` must be 100-5000, `temperature` 0.0-1.5).
+Partial update -- send only the fields you want to change. All fields are validated (e.g. `monitor_interval_ms` must be 100-5000, `confidence_threshold` 0.0-1.0, `history_retention_days` 1-365, `detection_cooldown_seconds` 0.0-300.0). Changes to `enabled_data_types`, `custom_rules`, `allowlist_patterns`, and `confidence_threshold` take effect on the very next scan -- the detector reads live settings on every call.
 
 ```bash
 curl -X POST http://127.0.0.1:8000/settings \
@@ -57,7 +78,7 @@ Runs the detection pipeline against arbitrary text without touching the continuo
 ```bash
 curl -X POST http://127.0.0.1:8000/detect/text \
   -H "Content-Type: application/json" \
-  -d '{"text": "contact me at jane@example.com", "use_llm_verification": true}'
+  -d '{"text": "contact me at jane@example.com"}'
 ```
 
 Returns a `DetectionResponse` (see shape below).
@@ -100,15 +121,15 @@ Clears all stored detection history. Returns `204 No Content`.
       "start": 14,
       "end": 30,
       "confidence": 0.95,
-      "detector_name": "pii_heuristic_detector"
+      "detector_name": "pii_heuristic_detector",
+      "reason": "Matches email pattern (confidence boosted by nearby sensitive keyword)"
     }
   ],
-  "raw_text_excerpt": "contact me at ja...",
+  "text_excerpt": "contact me at ja...",
   "risk_level": "high",
   "confidence": 0.95,
   "suggested_action": "notify_user",
-  "llm_verified": true,
-  "llm_reasoning": "Contains a personal email address in plain text.",
+  "reason": "Matches email pattern (confidence boosted by nearby sensitive keyword)",
   "monitor_ref": null
 }
 ```
@@ -126,7 +147,6 @@ Every event on the internal bus, JSON-encoded as `{ "type": "<event.type>", "pay
 | `monitor.started` / `monitor.stopped` / `monitor.error` | `{ "state": MonitorState }` |
 | `detection.created` | `{ "detection": DetectionResponse }` |
 | `settings.updated` | `{ "settings": SettingsResponse }` |
-| `model.loaded` / `model.load_failed` | model status metadata |
 
 ### `ws://127.0.0.1:8000/ws/alerts`
 A filtered subset of the above: only `detection.created` events whose `risk_level` is at or above the user's configured `risk_threshold` setting. Intended for a lightweight "just tell me when something's wrong" client (e.g. a menu-bar notifier) that doesn't need the full stats firehose.

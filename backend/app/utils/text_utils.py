@@ -27,3 +27,16 @@ def excerpt(text: str, max_chars: int = 240) -> str:
 def has_meaningful_content(text: str, min_chars: int = 3) -> bool:
     """Return False for OCR noise (empty, whitespace-only, or near-empty strings)."""
     return len(text.strip()) >= min_chars
+
+
+def redact_spans(text: str, replacements: list[tuple[int, int, str]]) -> str:
+    """Replace each (start, end) span in `text` with its corresponding redacted string.
+
+    Used before any excerpt of scanned text is persisted or logged, so that a
+    matched sensitive value never reaches disk in its raw form -- only the
+    already-masked `Match.redacted()` string appears in the surrounding context.
+    """
+    result = text
+    for start, end, replacement in sorted(replacements, key=lambda r: r[0], reverse=True):
+        result = result[:start] + replacement + result[end:]
+    return result

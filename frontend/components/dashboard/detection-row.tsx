@@ -24,7 +24,7 @@ export function DetectionRow({ detection }: { detection: DetectionResponse }) {
           {Math.round(detection.confidence * 100)}% confidence
         </span>
       </div>
-      <p className="truncate text-sm text-muted-foreground">{detection.raw_text_excerpt || "(no text excerpt)"}</p>
+      <p className="truncate text-sm text-muted-foreground">{detection.text_excerpt || "(no text excerpt)"}</p>
       <div className="flex flex-wrap gap-1.5">
         {uniqueTypes.map((type) => (
           <Badge key={type} variant="outline" className="text-[11px]">

@@ -1,4 +1,4 @@
-"""GET /system -- live host resource usage, model status, and architecture info."""
+"""GET /system -- live host resource usage, detection engine readiness, and architecture info."""
 
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ from app.services.system_service import SystemService
 router = APIRouter(tags=["system"])
 
 
-@router.get("/system", response_model=SystemStatsResponse, summary="Live system + model stats")
+@router.get("/system", response_model=SystemStatsResponse, summary="Live system + detection engine stats")
 async def get_system_stats(
     system_service: SystemService = Depends(get_system_service),
     monitor_service: MonitorService = Depends(get_monitor_service),
 ) -> SystemStatsResponse:
-    stats = system_service.get_stats(monitor_state=monitor_service.state)
+    stats = await system_service.get_stats(monitor_state=monitor_service.state)
     return SystemStatsResponse(**asdict(stats))

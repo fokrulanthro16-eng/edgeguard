@@ -9,6 +9,10 @@ def test_system_stats_have_expected_shape(client):
     body = response.json()
     assert 0.0 <= body["cpu_percent"] <= 100.0
     assert 0.0 <= body["ram_percent"] <= 100.0
-    assert body["model_loaded"] is False  # no GGUF model file present in test env
+    assert body["detection_engine_ready"] is True  # deterministic engine, always ready
+    assert isinstance(body["ocr_available"], bool)
+    assert isinstance(body["screen_capture_available"], bool)
+    assert isinstance(body["camera_available"], bool)
+    assert body["active_rules_count"] > 0
     assert body["monitor_state"] == "stopped"
     assert body["architecture"]

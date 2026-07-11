@@ -1,7 +1,3 @@
-# Run `docker compose exec backend python scripts/download_model.py` once after
-# the first `up` to fetch the GGUF model into the persistent `backend-models`
-# volume (it is not baked into the image so the image stays small and the
-# model persists across rebuilds).
 services:
   backend:
     build:
@@ -11,7 +7,6 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      - backend-models:/app/models
       - backend-data:/app/data
     environment:
       EDGEGUARD_ENVIRONMENT: production
@@ -40,5 +35,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  backend-models:
   backend-data:

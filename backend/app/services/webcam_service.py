@@ -51,6 +51,26 @@ class WebcamService:
             logger.warning("No webcam detected at device index %s", self._device_index)
         return self._enabled
 
+    async def is_available(self) -> bool:
+        """Probe whether a camera device is present, without leaving it open.
+
+        This is a cheap, best-effort check used only to populate the dashboard's
+        "camera available" indicator; it does not affect whether monitoring is
+        active, since the webcam remains opt-in and disabled by default.
+        """
+        if self._enabled:
+            return True
+        return await asyncio.to_thread(self._probe_sync)
+
+    def _probe_sync(self) -> bool:
+        import cv2
+
+        capture = cv2.VideoCapture(self._device_index)
+        try:
+            return capture.isOpened()
+        finally:
+            capture.release()
+
     async def stop(self) -> None:
         await asyncio.to_thread(self._stop_sync)
 

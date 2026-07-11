@@ -22,7 +22,7 @@ export function QuickScanCard() {
     if (!text.trim()) return;
     setLoading(true);
     try {
-      const detection = await api.detectText({ text, use_llm_verification: true });
+      const detection = await api.detectText({ text });
       setResult(detection);
     } catch {
       toast.error("Scan failed -- is the EdgeGuard backend running?");

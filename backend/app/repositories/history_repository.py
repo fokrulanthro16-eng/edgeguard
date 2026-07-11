@@ -25,12 +25,11 @@ CREATE TABLE IF NOT EXISTS detections (
     created_at TEXT NOT NULL,
     source TEXT NOT NULL,
     matches_json TEXT NOT NULL,
-    raw_text_excerpt TEXT NOT NULL,
+    text_excerpt TEXT NOT NULL,
     risk_level TEXT NOT NULL,
     confidence REAL NOT NULL,
     suggested_action TEXT NOT NULL,
-    llm_verified INTEGER NOT NULL,
-    llm_reasoning TEXT,
+    reason TEXT NOT NULL,
     monitor_ref TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_detections_created_at ON detections (created_at DESC);
@@ -57,26 +56,26 @@ class HistoryRepository:
                 "end": m.end,
                 "detector_name": m.detector_name,
                 "confidence": m.confidence,
+                "reason": m.reason,
             }
             for m in detection.matches
         ]
         with self._conn:
             self._conn.execute(
                 """INSERT INTO detections
-                   (id, created_at, source, matches_json, raw_text_excerpt, risk_level,
-                    confidence, suggested_action, llm_verified, llm_reasoning, monitor_ref)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   (id, created_at, source, matches_json, text_excerpt, risk_level,
+                    confidence, suggested_action, reason, monitor_ref)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     detection.id,
                     detection.created_at.isoformat(),
                     detection.source.value,
                     json.dumps(matches_payload),
-                    detection.raw_text_excerpt,
+                    detection.text_excerpt,
                     detection.risk_level.value,
                     detection.confidence,
                     detection.suggested_action.value,
-                    int(detection.llm_verified),
-                    detection.llm_reasoning,
+                    detection.reason,
                     detection.monitor_ref,
                 ),
             )
@@ -105,7 +104,7 @@ class HistoryRepository:
 
         if clauses:
             query += " WHERE " + " AND ".join(clauses)
-        query += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
+        query += " ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?"
         params.extend([limit, offset])
 
         rows = self._conn.execute(query, params).fetchall()
@@ -140,6 +139,7 @@ def _row_to_detection(row: sqlite3.Row) -> Detection:
             end=m["end"],
             detector_name=m["detector_name"],
             confidence=m["confidence"],
+            reason=m.get("reason", ""),
         )
         for m in matches_raw
     ]
@@ -148,11 +148,10 @@ def _row_to_detection(row: sqlite3.Row) -> Detection:
         created_at=datetime.fromisoformat(row["created_at"]),
         source=MonitorSource(row["source"]),
         matches=matches,
-        raw_text_excerpt=row["raw_text_excerpt"],
+        text_excerpt=row["text_excerpt"],
         risk_level=RiskLevel(row["risk_level"]),
         confidence=row["confidence"],
         suggested_action=SuggestedAction(row["suggested_action"]),
-        llm_verified=bool(row["llm_verified"]),
-        llm_reasoning=row["llm_reasoning"],
+        reason=row["reason"],
         monitor_ref=row["monitor_ref"],
     )

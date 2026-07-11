@@ -1,6 +1,6 @@
 # Roadmap
 
-EdgeGuard's first release focuses on a complete, correct, privacy-preserving core loop: capture -> detect -> alert, fully local. Everything below is future work, roughly ordered by expected value.
+EdgeGuard's first release focuses on a complete, correct, privacy-preserving core loop: capture -> detect -> alert, fully local. The detection engine itself is now a completed milestone: a deterministic, rule-based scanner (regex + structural/checksum validation + entropy and keyword-context scoring) covering 28 sensitive-data categories, with zero model dependency, zero downloads, and zero network calls. Everything below is future work, roughly ordered by expected value.
 
 ## Near-term
 
@@ -11,15 +11,13 @@ EdgeGuard's first release focuses on a complete, correct, privacy-preserving cor
 
 ## Mid-term
 
-- **ExecuTorch backend**: current LLM backend is `llama-cpp-python`; add ExecuTorch as a selectable alternative for platforms where it outperforms `llama.cpp` (particularly some mobile/edge NPUs), behind the same `LlmEngine` interface so the rest of the app is unaffected.
-- **Model swapping UI**: let users pick among multiple local GGUF models from settings rather than editing `.env`, with automatic context-window/prompt-template adjustment per model family.
-- **Webcam document detection improvements**: dedicated heuristics for "physical document held up to camera" (edge/rectangle detection) rather than relying on OCR alone.
+- **Webcam document detection improvements**: refine the existing OpenCV contour-based heuristic for "physical document held up to camera" (better edge/rectangle detection, glare/skew handling) rather than relying on OCR alone.
 - **Native menu-bar / system-tray companion app**: a minimal always-on-top status indicator subscribing to `/ws/alerts`, for users who don't want a browser tab open.
+- **User-correction feedback loop**: let users mark a detection as a false positive/negative from the alerts feed, and feed that back into per-user allowlist/confidence-threshold suggestions -- fully local, no data leaves the device.
 
 ## Long-term / exploratory
 
-- **On-device fine-tuning** of the verification model on user-corrected false positives/negatives (opt-in, fully local, no data leaves the device -- this is a bigger lift than it sounds given the privacy bar, so it's exploratory rather than committed).
-- **Plugin system for custom detectors**: let organizations add proprietary internal-format detectors (e.g. an internal employee ID format) without forking the codebase.
+- **Plugin system for custom detectors**: let organizations add proprietary internal-format detectors (e.g. an internal employee ID format) without forking the codebase, beyond what the existing user-defined custom rules support.
 - **Mobile companion (Android/iOS)** for screen-mirroring scenarios, subject to platform screen-capture API constraints and the same zero-network guarantee.
 
 ## Explicitly not planned

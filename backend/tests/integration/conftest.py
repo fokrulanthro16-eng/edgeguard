@@ -1,7 +1,7 @@
 """Fixtures for API integration tests: a real FastAPI app + real (lifespan-managed)
-container, but pointed at ephemeral temp-directory storage (see root conftest.py)
-and with no GGUF model file present, so the LLM verification stage is skipped and
-only the fast heuristic detector runs."""
+container, but pointed at ephemeral temp-directory storage (see root conftest.py).
+There is no model to load -- the detection engine is deterministic regex +
+heuristics, so every test runs the exact same code path the production app does."""
 
 from __future__ import annotations
 

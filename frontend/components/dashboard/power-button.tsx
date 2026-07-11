@@ -9,8 +9,8 @@ import type { MonitorState } from "@/lib/types";
 
 const STATE_COPY: Record<MonitorState, { title: string; subtitle: string }> = {
   stopped: { title: "Protection Off", subtitle: "Click to start watching your screen" },
-  starting: { title: "Starting...", subtitle: "Warming up the local model" },
-  running: { title: "Protected", subtitle: "Click to stop monitoring" },
+  starting: { title: "Starting...", subtitle: "Turning on screen protection" },
+  running: { title: "Protected", subtitle: "Screen Protection Active -- click to stop" },
   stopping: { title: "Stopping...", subtitle: "Shutting down safely" },
   error: { title: "Something went wrong", subtitle: "Click to try again" },
 };

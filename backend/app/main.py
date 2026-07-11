@@ -32,7 +32,7 @@ logger = get_logger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan: build the DI container, start background tasks,
-    and guarantee a clean shutdown of the monitor loop and model on exit."""
+    and guarantee a clean shutdown of the monitor loop on exit."""
     logger.info("Starting EdgeGuard backend...")
     container = get_container()
     await container.startup()
@@ -48,8 +48,9 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title=app_settings.app_name,
-        description="Privacy-first, fully offline local AI assistant that detects sensitive "
-        "information on your screen before it leaks.",
+        description="Privacy-first, fully offline screen-monitoring assistant that uses a "
+        "deterministic, rule-based detection engine to catch sensitive information before it leaks. "
+        "No AI model, no cloud calls -- everything runs on-device.",
         version="0.1.0",
         lifespan=lifespan,
         docs_url="/docs" if not app_settings.is_production else None,

@@ -20,9 +20,15 @@ const RISK_OPTIONS: RiskLevel[] = ["safe", "low", "medium", "high", "critical"];
 export function SettingsForm() {
   const { settings, loading, saving, update } = useSettings();
   const [draft, setDraft] = useState<SettingsResponse | null>(null);
+  const [allowlistText, setAllowlistText] = useState("");
+  const [customRulesText, setCustomRulesText] = useState("");
 
   useEffect(() => {
-    if (settings) setDraft(settings);
+    if (settings) {
+      setDraft(settings);
+      setAllowlistText(settings.allowlist_patterns.join("\n"));
+      setCustomRulesText(settings.custom_rules.map((r) => `${r.name} = ${r.pattern}`).join("\n"));
+    }
   }, [settings]);
 
   if (loading || !draft) {
@@ -37,7 +43,26 @@ export function SettingsForm() {
 
   const save = async () => {
     if (!draft) return;
-    await update(draft);
+    const allowlist_patterns = allowlistText
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const custom_rules = customRulesText
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const [name = "", ...rest] = line.split("=");
+        return {
+          name: name.trim(),
+          pattern: rest.join("=").trim(),
+          enabled: true,
+          confidence: 0.75,
+        };
+      })
+      .filter((rule) => rule.name && rule.pattern);
+
+    await update({ ...draft, allowlist_patterns, custom_rules });
     toast.success("Settings saved");
   };
 
@@ -46,7 +71,7 @@ export function SettingsForm() {
       <Card>
         <CardHeader>
           <CardTitle>Monitoring</CardTitle>
-          <CardDescription>Control how often EdgeGuard checks your screen and how it verifies results</CardDescription>
+          <CardDescription>Control how often EdgeGuard checks your screen for sensitive data</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
@@ -60,17 +85,6 @@ export function SettingsForm() {
               step={100}
               value={draft.monitor_interval_ms}
               onChange={(e) => patch({ monitor_interval_ms: Number(e.target.value) })}
-            />
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div>
-              <Label>LLM verification</Label>
-              <p className="text-sm text-muted-foreground">Confirm heuristic matches with the local Gemma model</p>
-            </div>
-            <Switch
-              checked={draft.llm_verification_enabled}
-              onCheckedChange={(checked) => patch({ llm_verification_enabled: checked })}
             />
           </div>
 
@@ -115,60 +129,65 @@ export function SettingsForm() {
 
       <Card>
         <CardHeader>
-          <CardTitle>AI Model</CardTitle>
-          <CardDescription>Local inference tuning -- affects speed vs. accuracy trade-offs</CardDescription>
+          <CardTitle>Detection Sensitivity</CardTitle>
+          <CardDescription>Tune how confident a match must be before it&apos;s flagged, and how often repeated alerts are suppressed</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <Label>Context window</Label>
-              <span className="text-sm text-muted-foreground">{draft.context_window} tokens</span>
-            </div>
-            <Slider
-              min={512}
-              max={8192}
-              step={256}
-              value={draft.context_window}
-              onChange={(e) => patch({ context_window: Number(e.target.value) })}
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <Label>Max response tokens</Label>
-              <span className="text-sm text-muted-foreground">{draft.max_tokens}</span>
-            </div>
-            <Slider
-              min={16}
-              max={2048}
-              step={16}
-              value={draft.max_tokens}
-              onChange={(e) => patch({ max_tokens: Number(e.target.value) })}
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <Label>Temperature</Label>
-              <span className="text-sm text-muted-foreground">{draft.temperature.toFixed(2)}</span>
+              <Label>Confidence threshold</Label>
+              <span className="text-sm text-muted-foreground">{draft.confidence_threshold.toFixed(2)}</span>
             </div>
             <Slider
               min={0}
-              max={1.5}
+              max={1}
               step={0.05}
-              value={draft.temperature}
-              onChange={(e) => patch({ temperature: Number(e.target.value) })}
+              value={draft.confidence_threshold}
+              onChange={(e) => patch({ confidence_threshold: Number(e.target.value) })}
             />
           </div>
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <Label>CPU threads</Label>
-              <span className="text-sm text-muted-foreground">{draft.threads}</span>
+              <Label>Repeated alert cooldown</Label>
+              <span className="text-sm text-muted-foreground">{draft.detection_cooldown_seconds}s</span>
             </div>
             <Slider
-              min={1}
-              max={64}
-              step={1}
-              value={draft.threads}
-              onChange={(e) => patch({ threads: Number(e.target.value) })}
+              min={0}
+              max={300}
+              step={5}
+              value={draft.detection_cooldown_seconds}
+              onChange={(e) => patch({ detection_cooldown_seconds: Number(e.target.value) })}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Custom Rules &amp; Allowlist</CardTitle>
+          <CardDescription>Add your own patterns to detect, or mark known-safe values so they&apos;re never flagged</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-6">
+          <div className="flex flex-col gap-2">
+            <Label>Custom detection rules</Label>
+            <p className="text-sm text-muted-foreground">One rule per line, formatted as `name = regex pattern`</p>
+            <textarea
+              value={customRulesText}
+              onChange={(e) => setCustomRulesText(e.target.value)}
+              placeholder="ticket_id = TICKET-\d{5,}"
+              rows={3}
+              className="w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 font-mono text-sm shadow-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label>Allowlist patterns</Label>
+            <p className="text-sm text-muted-foreground">One value or pattern per line -- matches here are never flagged</p>
+            <textarea
+              value={allowlistText}
+              onChange={(e) => setAllowlistText(e.target.value)}
+              placeholder="test@example.com"
+              rows={3}
+              className="w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 font-mono text-sm shadow-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
             />
           </div>
         </CardContent>
@@ -197,6 +216,18 @@ export function SettingsForm() {
             />
           </div>
           <Separator />
+          <div className="flex items-center justify-between">
+            <div>
+              <Label>Keep detection history</Label>
+              <p className="text-sm text-muted-foreground">
+                Only redacted previews and metadata are ever stored -- raw sensitive values are never saved
+              </p>
+            </div>
+            <Switch
+              checked={draft.history_enabled}
+              onCheckedChange={(checked) => patch({ history_enabled: checked })}
+            />
+          </div>
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <Label>History retention</Label>
@@ -208,6 +239,7 @@ export function SettingsForm() {
               step={1}
               value={draft.history_retention_days}
               onChange={(e) => patch({ history_retention_days: Number(e.target.value) })}
+              disabled={!draft.history_enabled}
             />
           </div>
         </CardContent>

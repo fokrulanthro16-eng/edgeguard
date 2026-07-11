@@ -9,7 +9,7 @@ EdgeGuard's entire purpose is to sit close to your most sensitive on-screen data
 3. **A local, unprivileged process on the same machine should not be able to trivially read detection history or settings without also having the ability to just read your screen directly** -- i.e. we don't try to defend against a fully compromised local user account, since at that point the OS-level compromise is already total.
 4. **Malformed input (a crafted image upload, a huge text blob) should not crash the service or exhaust memory.** Handled via input validation and size limits.
 
-Out of scope: protecting against a compromised OS kernel, a malicious `llama.cpp` GGUF file from an untrusted source (only use the model fetched by `scripts/download_model.py` or one you trust), or physical access to an unlocked machine.
+Out of scope: protecting against a compromised OS kernel, or physical access to an unlocked machine.
 
 ## Network boundary
 
@@ -19,7 +19,7 @@ The backend binds to `127.0.0.1` only (`app/main.py` / `uvicorn` invocation) -- 
 grep -rn "requests\.\|httpx\.\|urllib\|socket\.connect\|aiohttp" backend/app
 ```
 
-The only external I/O in the entire repo is the one-time, user-initiated `scripts/download_model.py`, which is not imported or invoked by the running application.
+There is no external I/O anywhere in the repo -- no download step, no update checker, no phone-home of any kind.
 
 The frontend's `next.config.mjs` sets a `Content-Security-Policy` with `connect-src 'self' http://127.0.0.1:8000 ws://127.0.0.1:8000` -- the browser itself will refuse any fetch/WebSocket to any other origin, even if a bug or a compromised dependency tried to make one.
 
@@ -33,6 +33,7 @@ There are no analytics SDKs (no Segment, no Sentry, no PostHog, no Google Analyt
 - `Match.redacted()` -- a masked form showing only the first/last couple of characters -- is the *only* representation that reaches: SQLite history storage, WebSocket broadcasts, REST responses, and application logs.
 - Screenshots and webcam frames captured for OCR are processed in memory and discarded immediately after text extraction; they are never written to disk.
 - `HistoryRepository` stores `Detection` records (redacted matches + risk metadata), not raw captured images or full-resolution frame data.
+- History persistence is entirely user-controllable: `history_enabled` (Settings) can disable it altogether, `history_retention_days` bounds how long records are kept, and `DELETE /history` clears everything on demand.
 
 ## Application-layer hardening
 

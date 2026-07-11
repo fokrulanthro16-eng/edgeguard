@@ -128,8 +128,6 @@ class MonitorService:
             if not has_meaningful_content(text):
                 return
 
-            await self._detection_service.scan(
-                ScanRequest(text=text, source=source, use_llm_verification=True, monitor_ref=monitor_ref)
-            )
+            await self._detection_service.scan(ScanRequest(text=text, source=source, monitor_ref=monitor_ref))
         except Exception:  # noqa: BLE001 - one bad tick must not stop the loop
             logger.exception("Monitor tick failed for source=%s", source.value)

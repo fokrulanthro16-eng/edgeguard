@@ -42,7 +42,7 @@ class EdgeGuardUser(HttpUser):
     def detect_text(self) -> None:
         self.client.post(
             "/detect/text",
-            json={"text": random.choice(SAMPLE_TEXTS), "use_llm_verification": False},
+            json={"text": random.choice(SAMPLE_TEXTS)},
             name="/detect/text",
         )
 

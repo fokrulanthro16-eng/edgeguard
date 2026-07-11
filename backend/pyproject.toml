@@ -1,7 +1,7 @@
 [project]
 name = "edgeguard-backend"
 version = "0.1.0"
-description = "Privacy-first, fully offline local AI assistant backend"
+description = "Privacy-first, fully offline sensitive-data detection backend"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 

@@ -1,6 +1,6 @@
 # Architecture
 
-EdgeGuard's backend follows **hexagonal architecture** (ports & adapters): domain logic has no knowledge of FastAPI, SQLite, `llama.cpp`, OpenCV, or any other infrastructure detail. Everything infrastructure-shaped is written against an abstract interface and wired together at a single composition root.
+EdgeGuard's backend follows **hexagonal architecture** (ports & adapters): domain logic has no knowledge of FastAPI, SQLite, OpenCV, or any other infrastructure detail. Everything infrastructure-shaped is written against an abstract interface and wired together at a single composition root.
 
 ```
                          ┌─────────────────────────┐
@@ -10,17 +10,18 @@ EdgeGuard's backend follows **hexagonal architecture** (ports & adapters): domai
                                      │ depends on
                          ┌───────────▼─────────────┐
                          │      Service layer       │   Orchestration: DetectionService,
-                         │  (app/services)          │   MonitorService, LlmService, ...
+                         │  (app/services)          │   MonitorService, SettingsService, ...
                          └───────────┬─────────────┘
-                    depends on       │       depends on
-        ┌────────────────────────────┼────────────────────────────┐
-┌───────▼────────┐          ┌────────▼────────┐          ┌────────▼────────┐
-│   Detectors     │          │  Repositories    │          │      Infra       │
-│ (app/detectors) │          │(app/repositories)│          │  (app/infra)     │
-│ regex, heuristic│          │ SQLite, JSON file│          │ llama.cpp engine,│
-│ PII scoring      │          │                  │          │ prompt/response  │
-└─────────────────┘          └──────────────────┘          │ caches           │
-                                                            └──────────────────┘
+                          depends on       │
+                  ┌────────────────────────┼──────────────────────┐
+        ┌─────────▼───────┐       ┌────────▼────────┐    ┌────────▼────────┐
+        │   Detectors      │       │  Repositories    │    │  OCR / capture   │
+        │ (app/detectors)  │       │(app/repositories)│    │  (app/services)  │
+        │ regex, structural│       │ SQLite, JSON file│    │  Tesseract OCR,  │
+        │ validation,      │       │                  │    │  mss screen      │
+        │ entropy/context  │       │                  │    │  capture, webcam │
+        │ scoring          │       │                  │    │                  │
+        └──────────────────┘       └──────────────────┘    └──────────────────┘
                          ┌─────────────────────────┐
                          │      Domain layer        │   Framework-agnostic
                          │  (app/domain)             │   dataclasses & enums
@@ -33,20 +34,16 @@ EdgeGuard's backend follows **hexagonal architecture** (ports & adapters): domai
 Pure Python dataclasses and enums with zero external dependencies: `Match`, `Detection`, `AppSettings`, `SystemStats`, `RiskLevel`, `SensitiveDataType`, etc. Nothing here imports FastAPI, SQLite, or any infra library. This is the vocabulary the rest of the app speaks.
 
 ### Detectors (`app/detectors`)
-- `regex_patterns.py` -- one compiled pattern per `SensitiveDataType`, plus structural validators (`luhn_check` for card numbers, `iban_check` via ISO 7064 mod-97-10).
-- `heuristics.py` -- Shannon entropy, placeholder-string filtering, keyword-proximity confidence boosts, risk-level mapping.
-- `pii_detector.py` -- composes regex + structural + heuristic scoring into a single `Detector`, with overlap deduplication so one string isn't reported twice under two categories.
-
-### Infra (`app/infra`)
-Everything that talks to a heavy external dependency, imported lazily so the app can start (and most tests can run) without `llama-cpp-python`, `opencv`, `mss`, or `pytesseract` installed:
-- `llama_engine.py` -- wraps `llama_cpp.Llama`, owns the structured-JSON system prompt, streaming generation, context-window truncation, and a heuristic fallback if the model produces unparseable output.
-- `prompt_cache.py` / `response_cache.py` -- fingerprint-based warm-prompt tracking and an LRU+TTL cache so identical text isn't re-verified by the LLM repeatedly.
+EdgeGuard's entire detection engine -- deterministic, rule-based, no model, no network call:
+- `regex_patterns.py` -- one compiled pattern per `SensitiveDataType` (28 categories), plus structural validators: `luhn_check` for card numbers, `iban_check` via ISO 7064 mod-97-10, `jwt_structure_valid` (base64url-decodes header/payload and confirms they parse as JSON), `is_valid_ipv4` (octet-range check) and `is_routable_ip` (private/loopback vs. publicly-routable distinction).
+- `heuristics.py` -- `shannon_entropy` to separate random secrets from placeholder text (`your_api_key_here` scores low, a real API key scores high), `looks_like_placeholder`/`has_repeated_or_sequential_digits` denylists, `keyword_proximity_boost`/`context_score_adjustment` to boost confidence near words like "password"/"secret"/"bearer" and demote it near "example"/"localhost"/"fixture", and `risk_level_for`/`max_risk` to map (data type, confidence) to a `RiskLevel`.
+- `pii_detector.py` -- `PiiDetector`, the single `Detector` implementation. Runs every enabled pattern (plus any user-defined custom rules) over the input text, applies the structural/entropy/context scoring above, deduplicates overlapping spans (keeping the highest-confidence match), and returns `Match` objects with a calibrated confidence and a human-readable `reason`. Everything runs in-process in well under a millisecond per KB of text.
 
 ### Services (`app/services`)
 Orchestration layer -- the only place business rules live:
-- `detection_service.py` -- the core pipeline. Runs the heuristic detector, decides whether LLM verification is warranted, combines both signals (a structurally-confirmed match, e.g. a Luhn-valid card number, can never be downgraded by an uncertain LLM opinion), and persists + publishes only genuinely sensitive results.
+- `detection_service.py` -- the core pipeline: scan (`PiiDetector.detect()`, reading live settings for enabled categories/custom rules/allowlist/confidence threshold on every call) -> aggregate risk -> suppress repeated identical alerts within `detection_cooldown_seconds` -> persist to history (unless disabled) -> publish a `DETECTION_CREATED` event.
 - `monitor_service.py` -- background asyncio loop ticking screen (and optionally webcam) capture on an interval, feeding frames through OCR into `DetectionService`. Each tick is wrapped in its own try/except so one bad frame never kills the loop.
-- `capture_service.py`, `ocr_service.py`, `webcam_service.py`, `settings_service.py`, `history_service.py`, `system_service.py` -- one clear responsibility each.
+- `capture_service.py` (screen capture via `mss`), `ocr_service.py` (text extraction via `pytesseract`/Tesseract), `webcam_service.py`, `settings_service.py`, `history_service.py`, `system_service.py` -- one clear responsibility each. The heavy optional dependencies (`opencv`, `mss`, `pytesseract`) are imported lazily inside the methods that use them, so the app and most of the test suite run without any of them installed.
 
 ### Repositories (`app/repositories`)
 Abstract `Repository[T]` with two concrete implementations: `SettingsRepository` (JSON file) and `HistoryRepository` (SQLite). Only `Match.redacted()` output is ever persisted -- raw sensitive values never touch disk.
@@ -57,7 +54,7 @@ FastAPI routers, Pydantic v2 request/response schemas, and the `WebSocketManager
 ## Cross-cutting concerns
 
 ### Dependency injection
-`app/core/di.py` defines a single `Container` class that constructs every repository, detector, infra client, and service exactly once, wiring concrete implementations into service constructors that only know about abstract interfaces. `app/api/deps.py` exposes each service to FastAPI via a `Depends(get_container().x)`-style function, so route handlers never construct anything themselves.
+`app/core/di.py` defines a single `Container` class that constructs every repository, detector, and service exactly once, wiring concrete implementations into service constructors that only know about abstract interfaces. `app/api/deps.py` exposes each service to FastAPI via a `Depends(get_container().x)`-style function, so route handlers never construct anything themselves.
 
 ### Event bus
 `app/core/event_bus.py` is a minimal asyncio-native pub/sub bus. Services publish domain events (`DETECTION_CREATED`, `MONITOR_STARTED`, `SETTINGS_UPDATED`, `SYSTEM_STATS_UPDATED`, ...) without knowing who -- if anyone -- is listening. The `WebSocketManager` subscribes to every event type and fans them out to connected `/ws/events` and `/ws/alerts` clients. This keeps services testable in isolation and decouples "something happened" from "tell the browser."
@@ -66,10 +63,10 @@ FastAPI routers, Pydantic v2 request/response schemas, and the `WebSocketManager
 `Match.value` (the raw sensitive string) exists only transiently in memory during a single scan. Every downstream consumer -- the SQLite history store, the WebSocket broadcast, application logs -- only ever sees `Match.redacted()`, a masked representation. This isn't a policy enforced by review; it's enforced by the DTOs and repository methods simply not accepting the raw field.
 
 ### Lazy imports for heavy/optional dependencies
-`llama_cpp`, `cv2`, `mss`, and `pytesseract` are imported inside the functions that use them, not at module load time. This means:
-- The API server starts and `/health`/`/system` work even with no GGUF model file present.
+`cv2`, `mss`, and `pytesseract` are imported inside the functions that use them, not at module load time. This means:
+- The API server starts and `/health`/`/system` work even if Tesseract isn't installed on the host -- `ocr_available`/`screen_capture_available`/`camera_available` in `SystemStatsResponse` simply report `false`.
 - Most of the test suite runs without any of these packages installed.
-- ARM builds that skip webcam support (no OpenCV) or run pure llama.cpp without OCR still boot cleanly.
+- The detection engine itself (`app/detectors`) has zero dependency on any of these -- `POST /detect/text` works even on a host with no OCR/capture support at all.
 
 ## Frontend architecture
 
