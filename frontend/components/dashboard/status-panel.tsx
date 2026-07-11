@@ -1,6 +1,6 @@
 "use client";
 
-import { Cpu, HardDrive, Cog, Timer } from "lucide-react";
+import { Cpu, HardDrive, Timer } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -42,10 +42,10 @@ export function StatusPanel() {
     <Card>
       <CardHeader className="flex flex-col gap-2 space-y-0 pb-2">
         <div className="flex flex-row items-center justify-between">
-          <CardTitle>System</CardTitle>
+          <CardTitle>Privacy Status</CardTitle>
           {stats && (
             <Badge variant={stats.detection_engine_ready ? "safe" : "outline"}>
-              {stats.detection_engine_ready ? "Privacy Engine Ready" : "Engine Unavailable"}
+              {stats.detection_engine_ready ? "Ready" : "Not Ready"}
             </Badge>
           )}
         </div>
@@ -62,7 +62,7 @@ export function StatusPanel() {
           </div>
         )}
       </CardHeader>
-      <CardContent className="grid grid-cols-2 gap-3 pt-0 sm:grid-cols-4">
+      <CardContent className="grid grid-cols-3 gap-3 pt-0">
         <StatCard icon={Cpu} label="CPU" value={stats ? formatPercent(stats.cpu_percent) : "--"} progress={stats?.cpu_percent} />
         <StatCard
           icon={HardDrive}
@@ -70,8 +70,7 @@ export function StatusPanel() {
           value={stats ? formatBytes(stats.ram_used_mb) : "--"}
           progress={stats?.ram_percent}
         />
-        <StatCard icon={Cog} label="Architecture" value={stats?.architecture ?? "--"} />
-        <StatCard icon={Timer} label="Uptime" value={stats ? formatDuration(stats.uptime_seconds) : "--"} />
+        <StatCard icon={Timer} label="Running For" value={stats ? formatDuration(stats.uptime_seconds) : "--"} />
       </CardContent>
     </Card>
   );

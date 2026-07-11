@@ -19,6 +19,7 @@ from functools import lru_cache
 from app.api.websocket_manager import WebSocketManager
 from app.core.config import get_settings
 from app.core.event_bus import Event, get_event_bus
+from app.core.logging import get_logger
 from app.detectors.pii_detector import PiiDetector
 from app.repositories.history_repository import HistoryRepository
 from app.repositories.settings_repository import SettingsRepository
@@ -30,6 +31,8 @@ from app.services.ocr_service import OcrService
 from app.services.settings_service import SettingsService
 from app.services.system_service import SystemService
 from app.services.webcam_service import WebcamService
+
+logger = get_logger(__name__)
 
 
 class Container:
@@ -82,23 +85,29 @@ class Container:
             event_bus=self.event_bus, risk_threshold_provider=_risk_threshold_provider
         )
         self._stats_broadcast_task: asyncio.Task | None = None
+        self._history_prune_task: asyncio.Task | None = None
 
     async def startup(self) -> None:
         """Run once at process start: load persisted settings, subscribe the
-        WebSocket bridge, and start the periodic stats broadcaster."""
+        WebSocket bridge, and start the periodic stats broadcaster and history pruner."""
         await self.settings_service.load()
         self.websocket_manager.subscribe()
         self._stats_broadcast_task = asyncio.create_task(
             self._broadcast_stats_loop(), name="edgeguard-stats-broadcast"
         )
+        self._history_prune_task = asyncio.create_task(
+            self._prune_history_loop(), name="edgeguard-history-prune"
+        )
 
     async def shutdown(self) -> None:
         """Gracefully release resources: stop monitoring loops and close the database."""
-        if self._stats_broadcast_task is not None:
-            self._stats_broadcast_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._stats_broadcast_task
+        for task in (self._stats_broadcast_task, self._history_prune_task):
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
         await self.monitor_service.stop()
+        self.ocr_service.shutdown()
         self.history_repository.close()
 
     async def _broadcast_stats_loop(self, interval_seconds: float = 2.0) -> None:
@@ -114,6 +123,21 @@ class Container:
                 await self.event_bus.publish(
                     Event(type=EventType.SYSTEM_STATS_UPDATED, payload={"stats": asdict(stats)})
                 )
+                await asyncio.sleep(interval_seconds)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001
+                await asyncio.sleep(interval_seconds)
+
+    async def _prune_history_loop(self, interval_seconds: float = 3600.0) -> None:
+        """Periodically delete history rows older than the configured retention
+        window so on-disk storage doesn't grow without bound on a long-running install."""
+        while True:
+            try:
+                settings = await self.settings_service.get()
+                pruned = await self.history_service.prune(settings.history_retention_days)
+                if pruned:
+                    logger.info("Pruned %d history record(s) past retention window", pruned)
                 await asyncio.sleep(interval_seconds)
             except asyncio.CancelledError:
                 raise

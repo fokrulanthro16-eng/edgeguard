@@ -68,6 +68,17 @@ def test_detects_valid_iban(pii_detector):
     assert any(m.data_type == SensitiveDataType.IBAN for m in matches)
 
 
+def test_detects_authorization_header(pii_detector):
+    matches = pii_detector.detect(SAMPLE_TEXTS["authorization_header"])
+    assert any(m.data_type == SensitiveDataType.AUTHORIZATION_HEADER for m in matches)
+
+
+def test_detects_sensitive_filename(pii_detector):
+    matches = pii_detector.detect(SAMPLE_TEXTS["sensitive_filename"])
+    data_types = {m.data_type for m in matches}
+    assert SensitiveDataType.SENSITIVE_FILENAME in data_types
+
+
 def test_clean_text_produces_no_matches(pii_detector):
     matches = pii_detector.detect(SAMPLE_TEXTS["clean"])
     assert matches == []
@@ -188,3 +199,23 @@ def test_allowlist_pattern_suppresses_matching_value(pii_detector):
 def test_confidence_threshold_filters_low_confidence_matches(pii_detector):
     matches = pii_detector.detect(SAMPLE_TEXTS["email"], confidence_threshold=0.999)
     assert matches == []
+
+
+def test_unrelated_secret_confidence_is_not_contaminated_by_a_nearby_placeholder_match(pii_detector):
+    """Regression test: a placeholder keyword embedded in one secret's own
+    value (the literal "EXAMPLE" inside the AWS documentation key
+    AKIAIOSFODNN7EXAMPLE) must not leak into a different, unrelated secret's
+    context window just because the two happen to sit close together in the
+    same text."""
+    isolated = pii_detector.detect("password: hunter2")
+    combined = pii_detector.detect(
+        "My AWS key is AKIAIOSFODNN7EXAMPLE and my card is 4532 0151 1283 0366, password: hunter2"
+    )
+
+    isolated_password = next(m for m in isolated if m.data_type == SensitiveDataType.PASSWORD)
+    combined_password = next(m for m in combined if m.data_type == SensitiveDataType.PASSWORD)
+    assert combined_password.confidence == isolated_password.confidence
+
+    combined_card = next(m for m in combined if m.data_type == SensitiveDataType.CREDIT_CARD)
+    assert combined_card.confidence == 0.9
+    assert "reduced" not in combined_card.reason

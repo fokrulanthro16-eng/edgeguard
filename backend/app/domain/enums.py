@@ -44,6 +44,8 @@ class SensitiveDataType(StrEnum):
     DB_CONNECTION_STRING = "db_connection_string"
     ENV_SECRET = "env_secret"
     URL_WITH_SECRET = "url_with_secret"
+    AUTHORIZATION_HEADER = "authorization_header"
+    SENSITIVE_FILENAME = "sensitive_filename"
     CUSTOM = "custom"
 
 

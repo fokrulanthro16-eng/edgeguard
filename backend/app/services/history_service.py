@@ -7,10 +7,15 @@ from datetime import UTC
 
 from app.domain.entities import Detection
 from app.domain.enums import RiskLevel, SensitiveDataType
+from app.plugins.base import EnginePlugin
 from app.repositories.history_repository import HistoryRepository
 
 
-class HistoryService:
+class HistoryService(EnginePlugin):
+    """History Engine: persists and queries past detections."""
+
+    name = "history_engine"
+
     def __init__(self, repository: HistoryRepository) -> None:
         self._repository = repository
 

@@ -75,11 +75,40 @@ def has_repeated_or_sequential_digits(value: str) -> bool:
     return bool(digits in ascending or digits in descending)
 
 
+_CLAUSE_BOUNDARY = re.compile(r"[,;.\n]")
+
+
+def _clip_to_clause(text: str, left: int, right: int, start: int, end: int) -> tuple[int, int]:
+    """Shrink a `[left, right)` context window so it never crosses a clause
+    boundary (comma, semicolon, period, newline) around the `[start, end)` match.
+
+    Without this, a keyword that is part of one match's own value (e.g. the
+    literal "EXAMPLE" inside the AWS placeholder key `AKIAIOSFODNN7EXAMPLE`)
+    can leak into the context window of a *different*, unrelated match sitting
+    a few dozen characters away on the same line, wrongly demoting or
+    boosting its confidence.
+    """
+    left_chunk = text[left:start]
+    boundary = None
+    for left_match in _CLAUSE_BOUNDARY.finditer(left_chunk):
+        boundary = left_match.end()
+    if boundary is not None:
+        left += boundary
+
+    right_chunk = text[end:right]
+    right_match = _CLAUSE_BOUNDARY.search(right_chunk)
+    if right_match:
+        right = end + right_match.start()
+
+    return left, right
+
+
 def keyword_proximity_boost(
-    text: str, match_start: int, keywords: tuple[str, ...], window: int = 40
+    text: str, match_start: int, match_end: int, keywords: tuple[str, ...], window: int = 40
 ) -> float:
     """Return a small confidence boost (0.0-0.15) if a keyword appears near the match."""
     left = max(0, match_start - window)
+    left, _ = _clip_to_clause(text, left, match_start, match_start, match_end)
     context = text[left:match_start].lower()
     for kw in keywords:
         if kw in context:
@@ -132,6 +161,7 @@ def context_score_adjustment(text: str, start: int, end: int, window: int = 50) 
     """
     left = max(0, start - window)
     right = min(len(text), end + window)
+    left, right = _clip_to_clause(text, left, right, start, end)
     context = text[left:right].lower()
 
     for kw in _DEMOTE_KEYWORDS:
@@ -162,6 +192,7 @@ def risk_level_for(data_type: SensitiveDataType, confidence: float) -> RiskLevel
         SensitiveDataType.DB_CONNECTION_STRING,
         SensitiveDataType.ENV_SECRET,
         SensitiveDataType.URL_WITH_SECRET,
+        SensitiveDataType.AUTHORIZATION_HEADER,
     }
     high_types = {
         SensitiveDataType.API_KEY,
@@ -171,6 +202,7 @@ def risk_level_for(data_type: SensitiveDataType, confidence: float) -> RiskLevel
         SensitiveDataType.SOURCE_CODE_SECRET,
         SensitiveDataType.DRIVING_LICENSE,
         SensitiveDataType.MEDICAL_INFO,
+        SensitiveDataType.SENSITIVE_FILENAME,
     }
 
     if confidence < 0.4:

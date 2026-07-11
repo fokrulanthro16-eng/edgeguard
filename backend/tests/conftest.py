@@ -109,4 +109,8 @@ SAMPLE_TEXTS = {
     "clean": "The weather today is sunny with a light breeze from the north.",
     "dummy_card": "Test card for the sandbox: 4111 1111 1111 1111",
     "placeholder_api_key": 'api_key = "your_api_key_here"',
+    "authorization_header": (
+        'curl -H "Authorization: Basic dXNlcjpwYXNzd29yZDEyMw==" https://internal.api/orders'
+    ),
+    "sensitive_filename": "Please back up your ~/.ssh/id_rsa and backend/.env before wiping the laptop.",
 }

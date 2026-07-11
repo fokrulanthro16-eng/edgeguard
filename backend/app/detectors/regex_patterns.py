@@ -84,7 +84,7 @@ PATTERNS: dict[SensitiveDataType, re.Pattern[str]] = {
         r"\b(?:bc1[a-z0-9]{25,59}|[13][a-km-zA-HJ-NP-Z1-9]{25,34}|0x[a-fA-F0-9]{40})\b"
     ),
     SensitiveDataType.PERSONAL_NAME: re.compile(
-        r"(?i)\b(?:my name is|i am|i'm|this is)\s+(?P<value>[A-Z][a-z]+(?:\s[A-Z][a-z]+){0,2})\b"
+        r"\b(?i:my name is|i am|i'm|this is)\s+(?P<value>[A-Z][a-z]+(?:\s[A-Z][a-z]+){0,2})\b"
     ),
     SensitiveDataType.MEDICAL_INFO: re.compile(
         r"(?i)\b(?:diagnos(?:is|ed)|prescri(?:bed|ption)|patient\s+id|medical\s+record\s*(?:no\.?|#)?"
@@ -102,6 +102,15 @@ PATTERNS: dict[SensitiveDataType, re.Pattern[str]] = {
         r"(?m)^[A-Z_][A-Z0-9_]*(?:SECRET|TOKEN|API_KEY|PASSWORD|PRIVATE_KEY)\s*=\s*(?P<value>\S+)$"
     ),
     SensitiveDataType.URL_WITH_SECRET: re.compile(r"\bhttps?://(?P<value>[^\s:@/]+:[^\s:@/]+)@[^\s'\"]+"),
+    SensitiveDataType.AUTHORIZATION_HEADER: re.compile(
+        r"(?i)\bauthorization\s*:\s*(?P<value>(?:Basic|Digest|ApiKey|Bearer|Token|Negotiate)\s+"
+        r"[A-Za-z0-9_\-\.=:+/]{8,512})"
+    ),
+    SensitiveDataType.SENSITIVE_FILENAME: re.compile(
+        r"(?i)\b[\w./\\-]*(?:id_rsa|id_ed25519|id_ecdsa|id_dsa|\.env(?:\.\w+)?|\.pem|\.pfx|\.p12|"
+        r"\.pgpass|credentials\.json|secrets?\.ya?ml|\.npmrc|\.netrc|\.git-credentials|known_hosts|"
+        r"service[-_]account[\w.-]*\.json|wallet\.dat|\.keystore)\b"
+    ),
 }
 
 

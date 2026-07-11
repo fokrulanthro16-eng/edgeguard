@@ -72,7 +72,10 @@ def data_type_base_confidence(data_type: SensitiveDataType) -> float:
         SensitiveDataType.SOURCE_CODE_SECRET,
         SensitiveDataType.ENV_SECRET,
         SensitiveDataType.PASSWORD,
+        SensitiveDataType.AUTHORIZATION_HEADER,
     }
+    if data_type == SensitiveDataType.SENSITIVE_FILENAME:
+        return 0.6
     if data_type in high_confidence:
         return 0.95
     if data_type in medium_confidence:

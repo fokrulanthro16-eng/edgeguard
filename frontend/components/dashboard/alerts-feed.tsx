@@ -14,8 +14,8 @@ export function AlertsFeed() {
   return (
     <Card className="flex flex-col">
       <CardHeader className="pb-2">
-        <CardTitle>Live Alerts</CardTitle>
-        <CardDescription>Sensitive data detected during this session</CardDescription>
+        <CardTitle>Recent Alerts</CardTitle>
+        <CardDescription>Things EdgeGuard has noticed on your screen recently</CardDescription>
       </CardHeader>
       <CardContent className="pt-0">
         <ScrollArea className="h-[420px] pr-3">

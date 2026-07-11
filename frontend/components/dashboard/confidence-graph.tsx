@@ -25,8 +25,8 @@ export function ConfidenceGraph() {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle>Detection Confidence</CardTitle>
-        <CardDescription>Live confidence score of the most recent detections</CardDescription>
+        <CardTitle>Recent Activity</CardTitle>
+        <CardDescription>How much EdgeGuard has been spotting lately</CardDescription>
       </CardHeader>
       <CardContent className="h-56 pt-0">
         {data.length === 0 ? (
@@ -45,7 +45,7 @@ export function ConfidenceGraph() {
               <XAxis dataKey="index" hide />
               <YAxis domain={[0, 100]} tickFormatter={(v) => `${v}%`} width={40} tick={{ fontSize: 11 }} />
               <Tooltip
-                formatter={(value: number) => [`${value}%`, "Confidence"]}
+                formatter={(value: number) => [`${value}%`, "Match Strength"]}
                 contentStyle={{
                   background: "hsl(var(--popover))",
                   border: "1px solid hsl(var(--border))",

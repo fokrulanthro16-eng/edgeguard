@@ -54,3 +54,28 @@ def bgra_to_bgr(frame: np.ndarray) -> np.ndarray:
     if frame.ndim == 3 and frame.shape[2] == 4:
         return frame[:, :, :3]
     return frame
+
+
+def frame_fingerprint(frame: np.ndarray, hash_size: int = 8) -> int:
+    """Compute a cheap perceptual average-hash fingerprint for frame-diff gating.
+
+    Downsamples to a `hash_size`x`hash_size` grayscale thumbnail and encodes
+    which pixels are above the thumbnail's mean brightness as a single
+    integer bitmask. Near-identical frames (e.g. an unchanged screen between
+    monitoring ticks) produce identical or near-identical fingerprints, which
+    lets the OCR plugin skip redundant Tesseract calls on a static screen.
+    """
+    import cv2
+
+    gray = to_grayscale(frame)
+    thumb = cv2.resize(gray, (hash_size, hash_size), interpolation=cv2.INTER_AREA)
+    mean = thumb.mean()
+    fingerprint = 0
+    for value in thumb.flatten():
+        fingerprint = (fingerprint << 1) | int(value > mean)
+    return fingerprint
+
+
+def hamming_distance(a: int, b: int) -> int:
+    """Return the number of differing bits between two fingerprints."""
+    return bin(a ^ b).count("1")

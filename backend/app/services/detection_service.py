@@ -1,20 +1,22 @@
-"""Detection service: the core orchestration point of EdgeGuard's deterministic
-detection pipeline.
+"""Detection service: the pipeline orchestrator wiring the plugin-based privacy
+engine together end to end.
 
 Pipeline stages, in order:
 
-1. Deterministic scan (`PiiDetector`) -- fast regex + validation + context
-   scoring, run entirely in-process with no network calls and no model to load.
-   Live user settings (enabled categories, custom rules, allowlist patterns,
-   confidence threshold) are read fresh on every call so changes made via
-   `POST /settings` take effect immediately.
-2. Risk aggregation from the matches found.
+1. Deterministic scan via the Core Engine (`PiiDetector`, `app.plugins.core_engine`)
+   -- composes the Regex Engine, Entropy Engine, Validation Engine, and Rule
+   Engine plugins, run entirely in-process with no network calls and no model
+   to load. Live user settings (enabled categories, custom rules, allowlist
+   patterns, confidence threshold) are read fresh on every call so changes
+   made via `POST /settings` take effect immediately.
+2. Risk aggregation from the matches found (Rule Engine's risk mapping).
 3. Repeated-alert suppression: an identical set of matches seen again within
    `detection_cooldown_seconds` is not re-persisted or re-broadcast, so a
    sensitive string that stays on screen for several monitoring ticks in a
    row produces one alert rather than a flood of duplicates.
-4. Persist to history (unless the user disabled history) and publish a
-   `DETECTION_CREATED` event for the WebSocket layer to broadcast.
+4. Persist to history via the History Engine (unless the user disabled
+   history) and publish a `DETECTION_CREATED` event for the Notification
+   Engine (`WebSocketManager`) to broadcast to connected clients.
 """
 
 from __future__ import annotations

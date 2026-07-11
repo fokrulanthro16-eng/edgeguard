@@ -20,6 +20,7 @@ from fastapi import WebSocket
 from app.core.event_bus import Event, EventBus
 from app.core.logging import get_logger
 from app.domain.enums import EventType, RiskLevel
+from app.plugins.base import EnginePlugin
 
 logger = get_logger(__name__)
 
@@ -53,8 +54,11 @@ class ConnectionGroup:
             await self.remove(ws)
 
 
-class WebSocketManager:
-    """Owns the `events` and `alerts` connection groups and subscribes them to the bus."""
+class WebSocketManager(EnginePlugin):
+    """Notification Engine: owns the `events`/`alerts` connection groups and
+    subscribes them to the bus, delivering redacted alerts to WebSocket clients."""
+
+    name = "notification_engine"
 
     def __init__(self, event_bus: EventBus, risk_threshold_provider) -> None:
         self.events = ConnectionGroup(name="events")

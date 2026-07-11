@@ -32,6 +32,8 @@ export type SensitiveDataType =
   | "db_connection_string"
   | "env_secret"
   | "url_with_secret"
+  | "authorization_header"
+  | "sensitive_filename"
   | "custom";
 
 export type SuggestedAction =
@@ -179,5 +181,7 @@ export const DATA_TYPE_LABELS: Record<SensitiveDataType, string> = {
   db_connection_string: "Database Connection String",
   env_secret: "Environment Secret",
   url_with_secret: "URL with Embedded Secret",
+  authorization_header: "Authorization Header",
+  sensitive_filename: "Sensitive Filename",
   custom: "Custom Rule Match",
 };

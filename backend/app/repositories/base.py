@@ -9,9 +9,12 @@ business logic.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import Generic, TypeVar
+
+T = TypeVar("T")
 
 
-class Repository[T](ABC):
+class Repository(ABC, Generic[T]):
     """Minimal CRUD contract shared by all repositories."""
 
     @abstractmethod

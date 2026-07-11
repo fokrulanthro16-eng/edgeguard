@@ -81,6 +81,25 @@ def test_ssh_key_pattern_matches():
     assert PATTERNS[SensitiveDataType.SSH_KEY].search("ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC7 user@host")
 
 
+def test_personal_name_pattern_matches_real_introduction():
+    m = PATTERNS[SensitiveDataType.PERSONAL_NAME].search("Hi, my name is John Smith and I work here.")
+    assert m is not None
+    assert m.group("value") == "John Smith"
+
+
+def test_personal_name_pattern_ignores_lowercase_words_after_trigger_phrase():
+    """Regression test: the case-insensitive `(?i)` flag used to apply to the
+    whole pattern, including the `[A-Z]` capitalization check meant to filter
+    out ordinary lowercase words, so "I am going for a walk" was misdetected
+    as the name "going for"."""
+    assert (
+        PATTERNS[SensitiveDataType.PERSONAL_NAME].search(
+            "The weather is nice today and I am going for a walk in the park."
+        )
+        is None
+    )
+
+
 def test_luhn_check_accepts_valid_test_card():
     assert luhn_check("4532015112830366")
 

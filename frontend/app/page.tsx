@@ -1,11 +1,20 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { PowerButton } from "@/components/dashboard/power-button";
+import { RiskIndicator } from "@/components/dashboard/risk-indicator";
 import { StatusPanel } from "@/components/dashboard/status-panel";
-import { ConfidenceGraph } from "@/components/dashboard/confidence-graph";
 import { AlertsFeed } from "@/components/dashboard/alerts-feed";
 import { QuickScanCard } from "@/components/dashboard/quick-scan-card";
 import { useSystemStatsPoll } from "@/hooks/use-system-stats";
+
+// The charting library is only needed once the dashboard mounts client-side,
+// so it's excluded from the initial server-rendered bundle.
+const ConfidenceGraph = dynamic(
+  () => import("@/components/dashboard/confidence-graph").then((m) => m.ConfidenceGraph),
+  { ssr: false, loading: () => <div className="h-56 animate-pulse rounded-lg bg-muted" /> },
+);
 
 export default function DashboardPage() {
   useSystemStatsPoll();
@@ -13,6 +22,8 @@ export default function DashboardPage() {
   return (
     <div className="flex flex-col gap-6">
       <PowerButton />
+
+      <RiskIndicator />
 
       <StatusPanel />
 

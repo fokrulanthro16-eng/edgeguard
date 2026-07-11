@@ -2,10 +2,12 @@
 (and optional webcam) monitoring.
 
 This is the "Huge Start Button" / "Huge Stop Button" made real: `start()` spins
-up a self-contained asyncio task that repeatedly captures a frame, OCRs it,
-runs it through the detection pipeline, and publishes results on the event
-bus every `settings.monitor_interval_ms` (default 500ms). `stop()` cancels it
-cleanly. Only one loop instance ever runs at a time.
+up a self-contained asyncio task that repeatedly captures a frame, OCRs it
+(skipping the OCR pass entirely when the frame is unchanged from the last
+tick -- see `OcrService.extract_text_if_changed`), runs it through the
+detection pipeline, and publishes results on the event bus every
+`settings.monitor_interval_ms` (default 500ms). `stop()` cancels it cleanly.
+Only one loop instance ever runs at a time.
 """
 
 from __future__ import annotations
@@ -124,8 +126,8 @@ class MonitorService:
             if frame is None:
                 return
 
-            text = await self._ocr_service.extract_text(frame)
-            if not has_meaningful_content(text):
+            text = await self._ocr_service.extract_text_if_changed(frame)
+            if text is None or not has_meaningful_content(text):
                 return
 
             await self._detection_service.scan(ScanRequest(text=text, source=source, monitor_ref=monitor_ref))

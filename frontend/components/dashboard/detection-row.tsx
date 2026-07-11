@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { motion } from "framer-motion";
 
 import { RiskBadge } from "@/components/dashboard/risk-badge";
@@ -5,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { DATA_TYPE_LABELS, type DetectionResponse } from "@/lib/types";
 import { formatRelativeTime } from "@/lib/utils";
 
-export function DetectionRow({ detection }: { detection: DetectionResponse }) {
+function DetectionRowImpl({ detection }: { detection: DetectionResponse }) {
   const uniqueTypes = Array.from(new Set(detection.matches.map((m) => m.data_type)));
 
   return (
@@ -20,9 +21,6 @@ export function DetectionRow({ detection }: { detection: DetectionResponse }) {
           <RiskBadge risk={detection.risk_level} />
           <span className="text-xs text-muted-foreground">{formatRelativeTime(detection.created_at)}</span>
         </div>
-        <span className="text-xs font-medium text-muted-foreground">
-          {Math.round(detection.confidence * 100)}% confidence
-        </span>
       </div>
       <p className="truncate text-sm text-muted-foreground">{detection.text_excerpt || "(no text excerpt)"}</p>
       <div className="flex flex-wrap gap-1.5">
@@ -35,3 +33,5 @@ export function DetectionRow({ detection }: { detection: DetectionResponse }) {
     </motion.div>
   );
 }
+
+export const DetectionRow = memo(DetectionRowImpl);

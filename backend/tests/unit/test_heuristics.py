@@ -72,6 +72,16 @@ def test_context_score_adjustment_neutral_with_no_nearby_keywords():
     assert context_score_adjustment(text, start, end) == 0.0
 
 
+def test_context_score_adjustment_does_not_cross_clause_boundary():
+    """A demote keyword belonging to a different, comma-separated clause must
+    not bleed into a match's context window (regression for the AWS
+    "EXAMPLE"-in-one-secret demoting an unrelated password bug)."""
+    text = "My AWS key is AKIAIOSFODNN7EXAMPLE, password: hunter2"
+    start = text.index("hunter2")
+    end = start + len("hunter2")
+    assert context_score_adjustment(text, start, end) > 0
+
+
 def test_risk_level_for_critical_type_high_confidence():
     assert risk_level_for(SensitiveDataType.PRIVATE_KEY, 0.95) == RiskLevel.CRITICAL
 
